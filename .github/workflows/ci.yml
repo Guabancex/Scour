@@ -12,6 +12,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # Pinned so new clippy lints in each Rust release don't turn CI red; bump on purpose.
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.0
