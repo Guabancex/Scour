@@ -1,0 +1,33 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test (includes the 100-175% display scaling layout test)
+        run: cargo test
+      - name: Build
+        env:
+          SCOUR_REPO: ${{ github.repository }}
+        run: cargo build --release
+      - name: Upload the exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: Scour-${{ github.sha }}
+          path: target/release/scour.exe

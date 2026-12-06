@@ -1,0 +1,110 @@
+[[item]]
+id = "chrome-history"
+group = "Privacy"
+name = "Google Chrome history"
+note = "The list of sites you visited and the New Tab shortcuts. Bookmarks and passwords are kept."
+browser = "Google Chrome"
+part = "history"
+profiles = { root = "%LOCALAPPDATA%\\Google\\Chrome\\User Data", files = ["History", "History-journal", "Visited Links", "Top Sites", "Top Sites-journal"] }
+
+[[item]]
+id = "edge-history"
+group = "Privacy"
+name = "Microsoft Edge history"
+note = "The list of sites you visited and the New Tab shortcuts. Favorites and passwords are kept."
+browser = "Microsoft Edge"
+part = "history"
+profiles = { root = "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data", files = ["History", "History-journal", "Visited Links", "Top Sites", "Top Sites-journal"] }
+
+[[item]]
+id = "brave-history"
+group = "Privacy"
+name = "Brave history"
+note = "The list of sites you visited and the New Tab shortcuts. Bookmarks and passwords are kept."
+browser = "Brave"
+part = "history"
+profiles = { root = "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data", files = ["History", "History-journal", "Visited Links", "Top Sites", "Top Sites-journal"] }
+
+[[item]]
+id = "vivaldi-history"
+group = "Privacy"
+name = "Vivaldi history"
+note = "The list of sites you visited. Bookmarks and passwords are kept."
+browser = "Vivaldi"
+part = "history"
+profiles = { root = "%LOCALAPPDATA%\\Vivaldi\\User Data", files = ["History", "History-journal", "Visited Links", "Top Sites", "Top Sites-journal"] }
+
+[[item]]
+id = "recent-items"
+group = "Privacy"
+name = "Recent files and jump lists"
+note = "Explorer's Recent list and the recent files shown when you right-click taskbar icons. Pinned items in jump lists are also cleared."
+dirs = ["%APPDATA%\\Microsoft\\Windows\\Recent\\AutomaticDestinations", "%APPDATA%\\Microsoft\\Windows\\Recent\\CustomDestinations"]
+prefix = { dir = "%APPDATA%\\Microsoft\\Windows\\Recent", ext = "lnk" }
+
+[[item]]
+id = "chromium-sessions"
+group = "Privacy"
+name = "Google Chrome saved sessions"
+note = "Open tabs saved for 'continue where you left off'. You'll start with a new tab."
+part = "history"
+profiles = { root = "%LOCALAPPDATA%\\Google\\Chrome\\User Data", dirs = ["Sessions"], files = ["Current Session", "Current Tabs", "Last Session", "Last Tabs"] }
+
+[[item]]
+id = "browser-autofill"
+group = "Privacy"
+name = "Form autofill entries"
+note = "Things you typed into web forms (names, searches). Saved passwords and payment cards are kept."
+special = "autofill"
+
+[[item]]
+id = "firefox-history"
+group = "Privacy"
+name = "Firefox history"
+note = "Removes visited-site history from Firefox. Bookmarks are kept."
+special = "firefox_history"
+
+[[item]]
+id = "browser-cookies-all"
+group = "Privacy"
+name = "Cookies (keeps sites on your list)"
+note = "Signs you out of websites, except the sites in Privacy Tools > Cookie Manager. Works for Chrome, Edge, Brave, Vivaldi and Firefox."
+special = "cookies"
+
+[[item]]
+id = "vacuum"
+group = "Privacy"
+name = "Compact browser databases"
+note = "Shrinks browsers' internal databases (history, cookies, form data) without deleting anything you'd notice. Browsers must be closed."
+special = "vacuum"
+
+[[item]]
+id = "chromium-passwords"
+group = "Privacy"
+name = "Saved browser passwords (Chrome)"
+note = "Deletes every password Chrome saved on this PC. You'll need to type them again. Synced passwords may come back."
+expert = true
+profiles = { root = "%LOCALAPPDATA%\\Google\\Chrome\\User Data", files = ["Login Data", "Login Data-journal", "Login Data For Account", "Login Data For Account-journal"] }
+
+[[item]]
+id = "run-mru"
+group = "Privacy"
+name = "Run box and Explorer address history"
+note = "Commands typed into Win+R and paths typed into Explorer's address bar. A backup is saved first."
+reg_keys = ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\TypedPaths", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\WordWheelQuery"]
+
+[[item]]
+id = "recent-docs-mru"
+group = "Privacy"
+name = "Recently opened files lists (registry)"
+note = "The lists Windows keeps of files you opened and folders you saved to. A backup is saved first; Explorer may need a restart to show the change."
+reg_keys = ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RecentDocs", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\OpenSavePidlMRU", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\LastVisitedPidlMRU"]
+
+[[item]]
+id = "shellbags"
+group = "Privacy"
+name = "Folder view history (shellbags)"
+note = "Windows' record of every folder you've opened and its view settings. Folders go back to default views. A backup is saved first."
+expert = true
+reg_keys = ["HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\BagMRU", "HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags", "HKCU\\Software\\Microsoft\\Windows\\Shell\\BagMRU", "HKCU\\Software\\Microsoft\\Windows\\Shell\\Bags"]
+

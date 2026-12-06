@@ -1,0 +1,80 @@
+[[item]]
+id = "d3d-shader-cache"
+group = "Gaming"
+name = "DirectX shader cache"
+note = "Prepared graphics code. Games rebuild it, so the first launch afterwards may stutter briefly."
+default = true
+dirs = ["%LOCALAPPDATA%\\D3DSCache"]
+
+[[item]]
+id = "nvidia-shader-cache"
+group = "Gaming"
+name = "NVIDIA shader cache"
+note = "Prepared graphics code for NVIDIA cards. Games rebuild it, so the first launch afterwards may stutter briefly."
+default = true
+dirs = ["%LOCALAPPDATA%\\NVIDIA\\DXCache", "%LOCALAPPDATA%\\NVIDIA\\GLCache"]
+
+[[item]]
+id = "steam-web-cache"
+group = "Gaming"
+name = "Steam web cache"
+note = "Store pages and images Steam saved. Your games and saves are not touched."
+default = true
+dirs = ["%LOCALAPPDATA%\\Steam\\htmlcache", "%ProgramFiles(x86)%\\Steam\\appcache\\httpcache"]
+
+[[item]]
+id = "epic-cache"
+group = "Gaming"
+name = "Epic Games Launcher cache"
+note = "Store pages and web data the launcher saved. Games and saves are not touched."
+default = true
+dirs = ["%LOCALAPPDATA%\\EpicGamesLauncher\\Saved\\webcache", "%LOCALAPPDATA%\\EpicGamesLauncher\\Saved\\webcache_4147", "%LOCALAPPDATA%\\EpicGamesLauncher\\Saved\\Logs"]
+
+[[item]]
+id = "battlenet-cache"
+group = "Gaming"
+name = "Battle.net cache"
+note = "Saved web data and images. The app downloads them again as needed; you stay signed in."
+default = true
+dirs = ["%LOCALAPPDATA%\\Battle.net\\BrowserCache", "%LOCALAPPDATA%\\Battle.net\\Cache", "%PROGRAMDATA%\\Battle.net\\Agent\\data\\cache"]
+
+[[item]]
+id = "ea-cache"
+group = "Gaming"
+name = "EA app cache"
+note = "The EA app's web cache and logs. Games are not touched."
+default = true
+dirs = ["%LOCALAPPDATA%\\Electronic Arts\\EA Desktop\\CEF\\BrowserCache", "%LOCALAPPDATA%\\Electronic Arts\\EA Desktop\\Logs"]
+
+[[item]]
+id = "gog-cache"
+group = "Gaming"
+name = "GOG Galaxy web cache"
+note = "Saved web data and images. The app downloads them again as needed; you stay signed in."
+default = true
+dirs = ["%PROGRAMDATA%\\GOG.com\\Galaxy\\webcache"]
+
+[[item]]
+id = "ubisoft-cache"
+group = "Gaming"
+name = "Ubisoft Connect cache"
+note = "Saved web data and images. The app downloads them again as needed; you stay signed in."
+default = true
+dirs = ["%LOCALAPPDATA%\\Ubisoft Game Launcher\\cache", "%LOCALAPPDATA%\\Ubisoft Game Launcher\\logs"]
+
+[[item]]
+id = "amd-shader-cache"
+group = "Gaming"
+name = "AMD shader cache"
+note = "Prepared graphics code for AMD cards. Games rebuild it; the first launch may stutter briefly."
+default = true
+dirs = ["%LOCALAPPDATA%\\AMD\\DxCache", "%LOCALAPPDATA%\\AMD\\DxcCache", "%LOCALAPPDATA%\\AMD\\VkCache", "%LOCALAPPDATA%\\AMD\\GLCache"]
+
+[[item]]
+id = "steam-logs"
+group = "Gaming"
+name = "Steam logs and dumps"
+note = "Steam's diagnostic logs and crash dumps. Games and saves are not touched."
+default = true
+dirs = ["%ProgramFiles(x86)%\\Steam\\logs", "%ProgramFiles(x86)%\\Steam\\dumps"]
+

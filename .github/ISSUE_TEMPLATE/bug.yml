@@ -1,0 +1,26 @@
+name: Problem report
+description: Something in Scour didn't work, looked wrong, or crashed.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: page
+    attributes:
+      label: Which page?
+      options: [Dashboard, Health Check, Custom Clean, Performance Optimizer, Software Updater, Uninstaller, Startup, Browser Plugins, Disk Analyzer, Duplicate Finder, System Restore, Drive Wiper, Registry, Drivers, Settings, Background cleaning, Installer, Other]
+  - type: dropdown
+    id: scaling
+    attributes:
+      label: Display scaling (Settings > System > Display > Scale)
+      options: ["100%", "125%", "150%", "175%", "200% or more", "Don't know"]
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Filled in by Scour's "Report a problem" button. Your user name is already hidden.
+      render: text
