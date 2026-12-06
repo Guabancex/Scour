@@ -31,8 +31,10 @@ pub struct FixReport {
 /// REG_SZ / REG_EXPAND_SZ bytes as text.
 pub fn text(data: &[u8]) -> String {
     let w: Vec<u16> = data
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .collect();
     String::from_utf16_lossy(&w)
         .trim_end_matches('\0')
