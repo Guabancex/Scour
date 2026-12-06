@@ -23,22 +23,6 @@ A free, open-source PC cleaner and optimizer for Windows 11. No ads, no upsells,
 | Portable | Put an empty `portable.txt` next to `Scour.exe` to keep all settings beside it (USB sticks) |
 | Advanced | Conservative registry fixer with backup and undo, optional driver updates from Windows Update |
 
-## How it compares
-
-| | Scour | CCleaner Free | BleachBit |
-|---|---|---|---|
-| Price | Free, no paid tier | Free; many features need Pro | Free |
-| Open source | Yes (MIT) | No | Yes (GPL) |
-| Ads or upgrade prompts | None | Yes | None |
-| Startup manager, uninstaller | Yes | Yes | No |
-| Disk analyzer, duplicate finder | Yes | Yes | No |
-| Scheduled and automatic cleaning | Yes | Pro only | No |
-| Cleans hundreds of apps | Yes, with the optional community rules | Yes | Yes |
-| Keep chosen sites' cookies | Yes | Pro only | Yes |
-| File shredder, free-space wiper | Yes | Wiper only | Yes |
-
-Checked December 2026. Tell us if something changed.
-
 ## Privacy
 
 Scour's only connection of its own is a once-a-day check for a new version on GitHub, which you can turn off. Details in [PRIVACY.md](PRIVACY.md).
