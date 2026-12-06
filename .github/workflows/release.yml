@@ -70,7 +70,7 @@ jobs:
           "Settings are kept in the Scour folder next to Scour.exe." | Out-File portable\portable.txt
           Copy-Item README.md, LICENSE, PRIVACY.md portable\
           Compress-Archive -Path portable\* -DestinationPath "dist\Scour-$v-portable.zip"
-          Get-ChildItem dist | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Out-File -Encoding utf8 dist\SHA256SUMS.txt
+          $sums = Get-ChildItem dist -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }; $sums | Out-File -Encoding utf8 dist\SHA256SUMS.txt
 
       - name: Build provenance (proves these files came from this repository's build)
         uses: actions/attest-build-provenance@v2
