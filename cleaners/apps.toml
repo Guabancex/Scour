@@ -1,0 +1,173 @@
+[[item]]
+id = "discord-cache"
+group = "Apps"
+name = "Discord cache"
+note = "Images and code Discord saved. It downloads them again as needed. You stay logged in."
+default = true
+dirs = ["%APPDATA%\\discord\\Cache", "%APPDATA%\\discord\\Code Cache", "%APPDATA%\\discord\\GPUCache"]
+
+[[item]]
+id = "spotify-cache"
+group = "Apps"
+name = "Spotify cache"
+note = "Songs Spotify streamed and kept. Downloaded (offline) music is in a different folder and is kept."
+default = true
+dirs = ["%LOCALAPPDATA%\\Spotify\\Data", "%LOCALAPPDATA%\\Spotify\\Browser\\Cache"]
+
+[[item]]
+id = "teams-cache"
+group = "Apps"
+name = "Microsoft Teams cache"
+note = "Saved images and web data from Teams. It downloads them again as needed. You stay signed in."
+default = true
+dirs = ["%APPDATA%\\Microsoft\\Teams\\Cache", "%APPDATA%\\Microsoft\\Teams\\Code Cache", "%APPDATA%\\Microsoft\\Teams\\GPUCache", "%LOCALAPPDATA%\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\\Microsoft\\MSTeams\\EBWebView\\Default\\Cache"]
+
+[[item]]
+id = "slack-cache"
+group = "Apps"
+name = "Slack cache"
+note = "Saved web data and images. The app downloads them again as needed; you stay signed in."
+default = true
+dirs = ["%APPDATA%\\Slack\\Cache", "%APPDATA%\\Slack\\Code Cache", "%APPDATA%\\Slack\\GPUCache", "%APPDATA%\\Slack\\DawnCache", "%APPDATA%\\Slack\\DawnGraphiteCache", "%APPDATA%\\Slack\\Service Worker\\CacheStorage"]
+
+[[item]]
+id = "zoom-logs"
+group = "Apps"
+name = "Zoom logs"
+note = "Zoom's diagnostic logs. Meetings, chats and recordings are kept."
+default = true
+dirs = ["%APPDATA%\\Zoom\\logs"]
+
+[[item]]
+id = "telegram-cache"
+group = "Apps"
+name = "Telegram cache"
+note = "Downloaded media previews in Telegram Desktop. They download again when you scroll back."
+default = true
+dirs = ["%APPDATA%\\Telegram Desktop\\tdata\\user_data\\cache", "%APPDATA%\\Telegram Desktop\\tdata\\user_data\\media_cache"]
+
+[[item]]
+id = "whatsapp-cache"
+group = "Apps"
+name = "WhatsApp cache"
+note = "Saved web data and images. The app downloads them again as needed; you stay signed in."
+default = true
+dirs = ["%LOCALAPPDATA%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalCache"]
+
+[[item]]
+id = "skype-cache"
+group = "Apps"
+name = "Skype cache"
+note = "Saved web data and images. The app downloads them again as needed; you stay signed in."
+default = true
+dirs = ["%APPDATA%\\Microsoft\\Skype for Desktop\\Cache", "%APPDATA%\\Microsoft\\Skype for Desktop\\Code Cache", "%APPDATA%\\Microsoft\\Skype for Desktop\\GPUCache", "%APPDATA%\\Microsoft\\Skype for Desktop\\DawnCache", "%APPDATA%\\Microsoft\\Skype for Desktop\\DawnGraphiteCache"]
+
+[[item]]
+id = "signal-cache"
+group = "Apps"
+name = "Signal cache"
+note = "Saved web data and images. The app downloads them again as needed; you stay signed in."
+default = true
+dirs = ["%APPDATA%\\Signal\\Cache", "%APPDATA%\\Signal\\Code Cache", "%APPDATA%\\Signal\\GPUCache", "%APPDATA%\\Signal\\DawnCache", "%APPDATA%\\Signal\\DawnGraphiteCache"]
+
+[[item]]
+id = "teams-classic-logs"
+group = "Apps"
+name = "Microsoft Teams (classic) logs"
+note = "Old Teams diagnostic logs. Nothing you'd miss."
+default = true
+dirs = ["%APPDATA%\\Microsoft\\Teams\\logs", "%APPDATA%\\Microsoft\\Teams\\tmp"]
+
+[[item]]
+id = "vlc-cache"
+group = "Apps"
+name = "VLC art cache"
+note = "Album art VLC downloaded. It downloads it again when needed."
+default = true
+dirs = ["%APPDATA%\\vlc\\art"]
+
+[[item]]
+id = "vlc-recent"
+group = "Privacy"
+name = "VLC recent media"
+note = "The list of files you recently played in VLC."
+files = ["%APPDATA%\\vlc\\vlc-qt-interface.ini.recent"]
+
+[[item]]
+id = "itunes-cache"
+group = "Apps"
+name = "Apple Music / iTunes cache"
+note = "Saved web data and images. The app downloads them again as needed; you stay signed in."
+default = true
+dirs = ["%LOCALAPPDATA%\\Apple Computer\\iTunes\\SubscriptionPlayCache"]
+
+[[item]]
+id = "adobe-cache"
+group = "Apps"
+name = "Adobe cache"
+note = "Adobe's temporary and web cache files. Your documents are not touched."
+default = true
+dirs = ["%LOCALAPPDATA%\\Adobe\\Acrobat\\DC\\Cache", "%APPDATA%\\Adobe\\Common\\Media Cache Files", "%APPDATA%\\Adobe\\Common\\Media Cache"]
+
+[[item]]
+id = "office-cache"
+group = "Apps"
+name = "Microsoft Office cache"
+note = "Office's file cache and web add-in cache. Office rebuilds it; documents are not touched."
+default = true
+dirs = ["%LOCALAPPDATA%\\Microsoft\\Office\\16.0\\OfficeFileCache", "%LOCALAPPDATA%\\Microsoft\\Office\\16.0\\Wef"]
+
+[[item]]
+id = "office-recent"
+group = "Privacy"
+name = "Microsoft Office recent files"
+note = "Office's list of recently opened documents. The documents themselves are kept."
+dirs = ["%APPDATA%\\Microsoft\\Office\\Recent"]
+
+[[item]]
+id = "libreoffice-recent"
+group = "Privacy"
+name = "LibreOffice recent documents"
+note = "Removes only the recent-documents list from LibreOffice's settings. Everything else is kept."
+special = "libreoffice_recent"
+
+[[item]]
+id = "onedrive-logs"
+group = "Apps"
+name = "OneDrive logs"
+note = "OneDrive's diagnostic logs. Your files are not touched."
+default = true
+dirs = ["%LOCALAPPDATA%\\Microsoft\\OneDrive\\logs"]
+
+[[item]]
+id = "dropbox-cache"
+group = "Apps"
+name = "Dropbox cache"
+note = "Dropbox's local cache. Your synced files are not touched."
+default = true
+dirs = ["%LOCALAPPDATA%\\Dropbox\\cache"]
+
+[[item]]
+id = "thunderbird-cache"
+group = "Apps"
+name = "Thunderbird cache"
+note = "Saved copies of images in emails. Your mail is not touched."
+default = true
+profiles = { root = "%LOCALAPPDATA%\\Thunderbird\\Profiles", dirs = ["cache2"] }
+
+[[item]]
+id = "java-cache"
+group = "Apps"
+name = "Java cache"
+note = "Downloaded Java applets and apps. They download again if used."
+default = true
+dirs = ["%USERPROFILE%\\AppData\\LocalLow\\Sun\\Java\\Deployment\\cache"]
+
+[[item]]
+id = "obs-logs"
+group = "Apps"
+name = "OBS Studio logs and crash reports"
+note = "OBS's diagnostic logs. Recordings and settings are kept."
+default = true
+dirs = ["%APPDATA%\\obs-studio\\logs", "%APPDATA%\\obs-studio\\crashes"]
+
