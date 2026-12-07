@@ -1,0 +1,95 @@
+[[item]]
+id = "temp"
+group = "Windows"
+name = "Temporary files"
+note = "Leftovers from installers and apps. Only files older than 24 hours are removed, so running programs keep theirs."
+default = true
+min_age_hours = 24
+dirs = ["%TEMP%", "%WINDIR%\\Temp"]
+
+[[item]]
+id = "recycle-bin"
+group = "Windows"
+name = "Recycle Bin"
+note = "Files you already deleted. After emptying, they can't be restored from the Recycle Bin."
+default = true
+special = "recycle_bin"
+
+[[item]]
+id = "thumbnails"
+group = "Windows"
+name = "Thumbnail cache"
+note = "Small previews of pictures and videos. Explorer rebuilds them as you browse folders."
+default = true
+prefix = { dir = "%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer", prefix = "thumbcache_" }
+
+[[item]]
+id = "crash-reports"
+group = "Windows"
+name = "Error reports & crash dumps"
+note = "Reports Windows saved after programs crashed. Only useful if you're troubleshooting a crash right now."
+default = true
+dirs = ["%LOCALAPPDATA%\\CrashDumps", "%PROGRAMDATA%\\Microsoft\\Windows\\WER\\ReportArchive", "%PROGRAMDATA%\\Microsoft\\Windows\\WER\\ReportQueue"]
+
+[[item]]
+id = "windows-update"
+group = "Windows"
+name = "Windows Update downloads"
+note = "Update files that are already installed. Skipped while an update is waiting to finish."
+default = true
+admin = true
+skip_if_update_pending = true
+dirs = ["%WINDIR%\\SoftwareDistribution\\Download"]
+
+[[item]]
+id = "delivery-optimization"
+group = "Windows"
+name = "Delivery Optimization files"
+note = "Update pieces Windows keeps to share with other PCs. Windows downloads them again if needed."
+default = true
+admin = true
+dirs = ["%WINDIR%\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache"]
+
+[[item]]
+id = "windows-logs"
+group = "Windows"
+name = "Windows setup and update logs"
+note = "Old logs from Windows setup and updates. Only files older than 7 days."
+default = true
+admin = true
+min_age_hours = 168
+dirs = ["%WINDIR%\\Logs\\CBS", "%WINDIR%\\Logs\\DISM", "%WINDIR%\\Panther", "%WINDIR%\\Logs\\WindowsUpdate"]
+
+[[item]]
+id = "memory-dumps"
+group = "Windows"
+name = "System memory dumps"
+note = "Files Windows saved after a blue-screen crash. Only useful while investigating that crash."
+default = true
+admin = true
+dirs = ["%WINDIR%\\Minidump", "%WINDIR%\\LiveKernelReports"]
+files = ["%WINDIR%\\MEMORY.DMP"]
+
+[[item]]
+id = "inetcache"
+group = "Windows"
+name = "Internet cache (Windows)"
+note = "Web cache used by Windows apps and the old Internet Explorer engine."
+default = true
+dirs = ["%LOCALAPPDATA%\\Microsoft\\Windows\\INetCache"]
+
+[[item]]
+id = "font-cache"
+group = "Windows"
+name = "Font cache"
+note = "Windows' font cache files. Windows rebuilds them; the first start may be a second slower."
+admin = true
+prefix = { dir = "%WINDIR%\\ServiceProfiles\\LocalService\\AppData\\Local", prefix = "FontCache" }
+
+[[item]]
+id = "clipboard"
+group = "Privacy"
+name = "Clipboard"
+note = "Whatever you last copied. You won't be able to paste it afterwards."
+special = "clipboard"
+

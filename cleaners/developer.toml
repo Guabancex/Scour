@@ -1,0 +1,56 @@
+[[item]]
+id = "npm-cache"
+group = "Developer"
+name = "npm cache"
+note = "Downloaded JavaScript packages. npm downloads them again when needed."
+dirs = ["%LOCALAPPDATA%\\npm-cache\\_cacache"]
+
+[[item]]
+id = "yarn-cache"
+group = "Developer"
+name = "Yarn cache"
+note = "Downloaded JavaScript packages. Yarn downloads them again when needed."
+dirs = ["%LOCALAPPDATA%\\Yarn\\Cache"]
+
+[[item]]
+id = "pip-cache"
+group = "Developer"
+name = "pip cache"
+note = "Downloaded Python packages. pip downloads them again when needed."
+dirs = ["%LOCALAPPDATA%\\pip\\cache"]
+
+[[item]]
+id = "nuget-cache"
+group = "Developer"
+name = "NuGet HTTP cache"
+note = "Downloaded .NET package lists. Restored automatically."
+dirs = ["%LOCALAPPDATA%\\NuGet\\v3-cache"]
+
+[[item]]
+id = "gradle-cache"
+group = "Developer"
+name = "Gradle caches"
+note = "Downloaded Java/Android build dependencies. Downloaded again on the next build."
+dirs = ["%USERPROFILE%\\.gradle\\caches"]
+
+[[item]]
+id = "vscode-cache"
+group = "Developer"
+name = "Visual Studio Code cache"
+note = "VS Code's web cache. Extensions, settings and files are kept."
+dirs = ["%APPDATA%\\Code\\Cache", "%APPDATA%\\Code\\Code Cache", "%APPDATA%\\Code\\GPUCache", "%APPDATA%\\Code\\DawnCache", "%APPDATA%\\Code\\DawnGraphiteCache", "%APPDATA%\\Code\\CachedData", "%APPDATA%\\Code\\logs"]
+
+[[item]]
+id = "cargo-registry-cache"
+group = "Developer"
+name = "Rust (cargo) download cache"
+note = "Downloaded Rust crates. cargo downloads them again when needed."
+dirs = ["%USERPROFILE%\\.cargo\\registry\\cache"]
+
+[[item]]
+id = "go-build-cache"
+group = "Developer"
+name = "Go build cache"
+note = "Compiled Go packages. Rebuilt on the next build."
+dirs = ["%LOCALAPPDATA%\\go-build"]
+

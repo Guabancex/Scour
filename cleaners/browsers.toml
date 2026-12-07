@@ -1,0 +1,57 @@
+[[item]]
+id = "chrome-cache"
+group = "Browsers"
+name = "Google Chrome cache"
+note = "Saved copies of web pages and images. Sites may load a little slower the first time. You stay logged in."
+default = true
+browser = "Google Chrome"
+part = "cache"
+profiles = { root = "%LOCALAPPDATA%\\Google\\Chrome\\User Data", dirs = ["Cache", "Code Cache", "GPUCache", "Service Worker\\CacheStorage"] }
+
+[[item]]
+id = "edge-cache"
+group = "Browsers"
+name = "Microsoft Edge cache"
+note = "Saved copies of web pages and images. Sites may load a little slower the first time. You stay logged in."
+default = true
+browser = "Microsoft Edge"
+part = "cache"
+profiles = { root = "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data", dirs = ["Cache", "Code Cache", "GPUCache", "Service Worker\\CacheStorage"] }
+
+[[item]]
+id = "brave-cache"
+group = "Browsers"
+name = "Brave cache"
+note = "Saved copies of web pages and images. Sites may load a little slower the first time. You stay logged in."
+default = true
+browser = "Brave"
+part = "cache"
+profiles = { root = "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data", dirs = ["Cache", "Code Cache", "GPUCache", "Service Worker\\CacheStorage"] }
+
+[[item]]
+id = "vivaldi-cache"
+group = "Browsers"
+name = "Vivaldi cache"
+note = "Saved copies of web pages and images. Sites may load a little slower the first time. You stay logged in."
+default = true
+browser = "Vivaldi"
+part = "cache"
+profiles = { root = "%LOCALAPPDATA%\\Vivaldi\\User Data", dirs = ["Cache", "Code Cache", "GPUCache", "Service Worker\\CacheStorage"] }
+
+[[item]]
+id = "opera-cache"
+group = "Browsers"
+name = "Opera and Opera GX cache"
+note = "Saved copies of web pages and images. Sites may load a little slower the first time. You stay logged in."
+default = true
+dirs = ["%LOCALAPPDATA%\\Opera Software\\Opera Stable\\Cache", "%LOCALAPPDATA%\\Opera Software\\Opera GX Stable\\Cache", "%APPDATA%\\Opera Software\\Opera Stable\\Code Cache", "%APPDATA%\\Opera Software\\Opera GX Stable\\Code Cache"]
+
+[[item]]
+id = "firefox-cache"
+group = "Browsers"
+name = "Firefox cache"
+note = "Saved copies of web pages and images. Sites may load a little slower the first time. You stay logged in."
+default = true
+browser = "Firefox"
+part = "cache"
+profiles = { root = "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles", dirs = ["cache2"] }

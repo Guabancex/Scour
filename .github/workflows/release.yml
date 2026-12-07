@@ -1,0 +1,105 @@
+# Push a tag like v3.0.0 to publish a release:
+#   git tag v3.0.0 && git push origin v3.0.0
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        run: cargo test
+      - name: Build
+        env:
+          SCOUR_REPO: ${{ github.repository }}
+        run: cargo build --release
+
+      - name: Version from tag
+        id: v
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      # Code signing (free for open source via SignPath Foundation, https://signpath.org).
+      # After approval, add the SIGNPATH_API_TOKEN secret and the SIGNPATH_ORGANIZATION_ID
+      # variable in the repository settings; this step then signs Scour.exe automatically.
+      - name: Upload unsigned exe for signing
+        id: upload-unsigned
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: unsigned
+          path: target/release/scour.exe
+
+      - name: Sign (SignPath)
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: scour-cleaner
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: target/release
+
+      # Note: the installer (Scour-x.y.z-setup.exe) should be signed too once SignPath is set up:
+      # add a second upload + signing request for dist/*-setup.exe after the next step.
+      - name: Installer and portable zip
+        shell: pwsh
+        run: |
+          $v = "${{ steps.v.outputs.version }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$v" "/DRepo=${{ github.repository }}" installer\scour.iss
+          Copy-Item target\release\scour.exe "dist\Scour-$v.exe"
+          New-Item -ItemType Directory -Force portable | Out-Null
+          Copy-Item target\release\scour.exe "portable\Scour.exe"
+          "Settings are kept in the Scour folder next to Scour.exe." | Out-File portable\portable.txt
+          Copy-Item README.md, LICENSE, PRIVACY.md portable\
+          Compress-Archive -Path portable\* -DestinationPath "dist\Scour-$v-portable.zip"
+          $sums = Get-ChildItem dist -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }; $sums | Out-File -Encoding utf8 dist\SHA256SUMS.txt
+
+      - name: Build provenance (proves these files came from this repository's build)
+        # GitHub only allows this on public repositories.
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            **Download:** `Scour-${{ steps.v.outputs.version }}-setup.exe` (recommended) or the portable zip.
+            Check a download against `SHA256SUMS.txt` with `Get-FileHash <file>` in PowerShell.
+
+  # Updates the winget listing after the first version has been accepted into winget-pkgs.
+  # Needs a WINGET_TOKEN secret (a GitHub token with public_repo access) and the WINGET_ID variable.
+  winget:
+    needs: release
+    if: ${{ vars.WINGET_ID != '' }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      # Pinned to a reviewed commit (v2); update deliberately.
+      - uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54
+        with:
+          identifier: ${{ vars.WINGET_ID }}
+          installers-regex: '-setup\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}
