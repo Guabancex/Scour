@@ -2,7 +2,7 @@
 //! Started by `sys::run_elevated` through a UAC prompt. Arguments are checked strictly:
 //! only the named tasks exist, and every value must have the expected shape.
 
-use crate::{sys, tools, updates};
+use crate::{sys, telemetry, tools, updates};
 
 fn letter(args: &[String]) -> Result<&str, String> {
     match args.first() {
@@ -57,6 +57,12 @@ fn task(name: &str, args: &[String]) -> Result<String, String> {
             let _ = tools::create_restore_point("Scour: before driver update");
             sys::ps(&updates::install_script(args))
                 .ok_or_else(|| "Windows Update could not install the drivers.".into())
+        }
+        "privacy" => {
+            if args.iter().any(|a| a.starts_with('+')) || args.is_empty() {
+                let _ = tools::create_restore_point("Scour: before privacy changes");
+            }
+            telemetry::apply_machine(args)
         }
         _ => Err("Unknown task.".into()),
     }

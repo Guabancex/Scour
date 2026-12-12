@@ -363,6 +363,10 @@ mod win {
         set_value(key, name, REG_BINARY, data)
     }
 
+    pub fn set_dword(key: &str, name: &str, value: u32) -> bool {
+        set_value(key, name, REG_DWORD, &value.to_le_bytes())
+    }
+
     pub fn set_string(key: &str, name: &str, value: &str) -> bool {
         let bytes: Vec<u8> = value
             .encode_utf16()
@@ -540,7 +544,7 @@ mod win {
 #[cfg(any(windows, scour_check))]
 pub use win::{
     clear_key, delete_tree, delete_value, export, fix, key_exists, read, restore, scan, set_binary,
-    set_string, subkeys_of,
+    set_dword, set_string, subkeys_of,
 };
 
 #[cfg(not(any(windows, scour_check)))]
@@ -559,6 +563,11 @@ pub fn key_exists(_: &str) -> bool {
 pub fn set_binary(_: &str, _: &str, _: &[u8]) -> bool {
     false
 }
+#[cfg(not(any(windows, scour_check)))]
+pub fn set_dword(_: &str, _: &str, _: u32) -> bool {
+    false
+}
+
 #[cfg(not(any(windows, scour_check)))]
 pub fn set_string(_: &str, _: &str, _: &str) -> bool {
     false

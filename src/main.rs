@@ -17,6 +17,7 @@ mod settings;
 mod shred;
 mod startup;
 mod sys;
+mod telemetry;
 mod tools;
 mod ui;
 mod updater;
@@ -47,6 +48,7 @@ enum Page {
     Restore,
     Wiper,
     Privacy,
+    WinPrivacy,
     DeepScan,
     Registry,
     Drivers,
@@ -69,6 +71,7 @@ const TOOL_PAGES: &NavList = &[
     (Page::Duplicates, ic::COPY, "Duplicate Finder"),
     (Page::Restore, ic::HISTORY, "System Restore"),
     (Page::Privacy, ic::SHIELD, "Privacy Tools"),
+    (Page::WinPrivacy, ic::HIDE, "Windows Privacy"),
     (Page::DeepScan, ic::SEARCH, "Deep Scan"),
     (Page::Wiper, ic::LOCK, "Drive Wiper"),
 ];
@@ -146,6 +149,9 @@ struct App {
     startup_tab: usize,
     drivers: Option<Vec<updates::Driver>>,
     packages: Option<Vec<updates::Package>>,
+    /// Windows Privacy: which switches are ticked, and which are already on.
+    tweak_on: Vec<bool>,
+    tweak_state: Option<Vec<bool>>,
     apps: Option<Vec<apps::App>>,
     filter: String,
     exts: Option<Vec<plugins::Extension>>,
@@ -212,6 +218,8 @@ impl App {
             startup_tab: 0,
             drivers: None,
             packages: None,
+            tweak_on: vec![true; telemetry::TWEAKS.len()],
+            tweak_state: None,
             apps: None,
             filter: String::new(),
             exts: None,
@@ -563,7 +571,7 @@ impl App {
                 sparkline(ui, &cpu, 120.0, GLOW);
                 ui.add_space(10.0);
                 ui.label(muted(format!("RAM  {:.0}%", self.ram * 100.0)));
-                sparkline(ui, &ram, 120.0, Color32::from_rgb(0xA9, 0x9C, 0xFF));
+                sparkline(ui, &ram, 120.0, ACCENT);
                 ui.add_space(4.0);
                 ui.label(RichText::new("Last 60 seconds").size(12.0).color(MUTED));
             });
@@ -1267,18 +1275,18 @@ impl App {
     }
 
     fn software(&mut self, ui: &mut egui::Ui) {
-        self.page(ui, "Software Updater", "Finds outdated apps and updates them with Windows' own package manager (winget). Old versions can have security holes.", App::software_bottom, App::software_body);
+        self.page(ui, "Software Updater", "Finds outdated apps, including Microsoft Store apps and ones whose version Windows can't read, and updates them with Windows' own package manager (winget). Old versions can have security holes.", App::software_bottom, App::software_body);
     }
 
     fn software_bottom(&mut self, ui: &mut egui::Ui) {
         self.busy_line(ui);
         let busy = self.busy();
-        let picked: Vec<(String, String)> = self
+        let picked: Vec<updates::Package> = self
             .packages
             .iter()
             .flatten()
             .filter(|p| p.on)
-            .map(|p| (p.id.clone(), p.name.clone()))
+            .cloned()
             .collect();
         let mut scan = false;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1287,7 +1295,7 @@ impl App {
                 self.task(
                     ui.ctx(),
                     Some("Updating apps (installers may ask for permission)"),
-                    move || p.into_iter().map(|(id, name)| (name, updates::update(&id))).collect::<Vec<_>>(),
+                    move || p.into_iter().map(|p| (p.name.clone(), updates::update(&p))).collect::<Vec<_>>(),
                     |a, done| {
                         let failed: Vec<String> = done.iter().filter(|d| !d.1).map(|d| d.0.clone()).collect();
                         let ok = done.len() - failed.len();
@@ -2634,11 +2642,7 @@ impl App {
                         .family(semibold())
                         .color(TEXT),
                 );
-                ui.label(
-                    RichText::new(format!("Version {VERSION}"))
-                        .size(11.5)
-                        .color(MUTED),
-                );
+                ui.label(caps(&format!("Version {VERSION}")));
             });
         });
         ui.add_space(14.0);
@@ -2662,11 +2666,7 @@ impl App {
                     }
                     if !heading.is_empty() {
                         ui.add_space(8.0);
-                        ui.label(
-                            RichText::new(format!("   {heading}"))
-                                .size(12.0)
-                                .color(MUTED),
-                        );
+                        ui.label(caps(&format!("  {heading}")));
                     }
                     for (p, g, l) in shown {
                         if nav(ui, *g, l, self.page == *p).clicked() {
@@ -2844,6 +2844,7 @@ impl App {
                     Page::Restore => self.restore_page(ui),
                     Page::Wiper => self.wiper(ui),
                     Page::Privacy => self.privacy_page(ui),
+                    Page::WinPrivacy => self.windows_privacy(ui),
                     Page::DeepScan => self.deep_page(ui),
                     Page::Registry => self.registry(ui),
                     Page::Drivers => self.drivers_page(ui),
@@ -2985,6 +2986,7 @@ mod tests {
             (Page::Restore, "Create restore point"),
             (Page::Settings, "Save"),
             (Page::Privacy, "Show sites with cookies"),
+            (Page::WinPrivacy, "Protect selected"),
             (Page::DeepScan, "Open Settings"),
         ];
         for scale in [1.0, 1.25, 1.5, 1.75] {

@@ -1,4 +1,4 @@
-//! Look and feel: glass panels and 3D accents on a deep navy backdrop,
+//! Look and feel: frosted glass on dark ink paper, mono captions, one blue accent,
 //! Segoe UI fonts, Fluent icons, and the shared widgets.
 
 use eframe::egui::{
@@ -8,29 +8,27 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
-// One cool family (deep navy → indigo → sky blue) plus neutrals, so nothing clashes.
-// Glass surfaces are translucent white over the background.
-pub const CARD: Color32 = Color32::from_rgba_premultiplied(18, 19, 24, 22);
-pub const RAISED: Color32 = Color32::from_rgba_premultiplied(30, 32, 40, 36);
-pub const HOVER: Color32 = Color32::from_rgba_premultiplied(44, 47, 58, 52);
-pub const BORDER: Color32 = Color32::from_rgba_premultiplied(58, 60, 72, 68);
-pub const TEXT: Color32 = Color32::from_rgb(0xF3, 0xF5, 0xFB);
-pub const MUTED: Color32 = Color32::from_rgb(0xB6, 0xBE, 0xD8);
-/// Primary actions: light blue pill with dark text (contrast 13:1).
-pub const ACCENT: Color32 = Color32::from_rgb(0xD8, 0xE3, 0xFF);
-pub const ACCENT_TEXT: Color32 = Color32::from_rgb(0x0E, 0x17, 0x38);
-/// Highlights (ring, charts, selection, focus).
-pub const GLOW: Color32 = Color32::from_rgb(0x8F, 0xB1, 0xFF);
+// Dark ink paper: neutral charcoal with grain, frosted glass, paper-white primary
+// actions and one electric-blue accent. Glass surfaces are translucent white.
+pub const CARD: Color32 = Color32::from_rgba_premultiplied(14, 14, 14, 15);
+pub const RAISED: Color32 = Color32::from_rgba_premultiplied(24, 24, 24, 26);
+pub const HOVER: Color32 = Color32::from_rgba_premultiplied(36, 36, 36, 40);
+pub const BORDER: Color32 = Color32::from_rgba_premultiplied(40, 40, 40, 44);
+pub const TEXT: Color32 = Color32::from_rgb(0xEC, 0xEC, 0xEE);
+pub const MUTED: Color32 = Color32::from_rgb(0x9E, 0xA1, 0xA8);
+/// Primary actions: warm paper with ink text (contrast 15:1).
+pub const ACCENT: Color32 = Color32::from_rgb(0xEC, 0xE8, 0xDF);
+pub const ACCENT_TEXT: Color32 = Color32::from_rgb(0x15, 0x16, 0x1A);
+/// The one accent: ring, charts, selection, focus.
+pub const GLOW: Color32 = Color32::from_rgb(0x6F, 0x92, 0xFF);
 /// Sizes and amounts found.
-pub const DATA: Color32 = Color32::from_rgb(0xBF, 0xD1, 0xFF);
+pub const DATA: Color32 = Color32::from_rgb(0xD3, 0xDC, 0xFF);
 /// Warnings only.
-pub const AMBER: Color32 = Color32::from_rgb(0xF2, 0xC2, 0x7A);
-pub const SUCCESS: Color32 = Color32::from_rgb(0x7E, 0xDC, 0xB4);
-pub const DANGER: Color32 = Color32::from_rgb(0xEC, 0x5B, 0x68);
+pub const AMBER: Color32 = Color32::from_rgb(0xE8, 0xB8, 0x6A);
+pub const SUCCESS: Color32 = Color32::from_rgb(0x7C, 0xD3, 0xA8);
+pub const DANGER: Color32 = Color32::from_rgb(0xE5, 0x55, 0x5F);
 /// Opaque surface for dialogs.
-pub const SURFACE: Color32 = Color32::from_rgb(0x15, 0x1B, 0x36);
-/// Base colour of the 3D spheres.
-const ORB: Color32 = Color32::from_rgb(0x2E, 0x5B, 0xF0);
+pub const SURFACE: Color32 = Color32::from_rgb(0x19, 0x1A, 0x1E);
 
 /// Segoe Fluent Icons code points.
 pub mod ic {
@@ -54,10 +52,12 @@ pub mod ic {
     pub const DRIVE: char = '\u{EDA2}';
     pub const INFO: char = '\u{E946}';
     pub const WARNING: char = '\u{E7BA}';
+    pub const HIDE: char = '\u{ED1A}';
 }
 
 static ICONS: AtomicBool = AtomicBool::new(false);
 static LOGO: OnceLock<egui::TextureHandle> = OnceLock::new();
+static GRAIN: OnceLock<egui::TextureHandle> = OnceLock::new();
 
 pub fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())
@@ -88,6 +88,19 @@ pub fn title(text: &str, size: f32) -> RichText {
 
 pub fn muted(text: impl Into<String>) -> RichText {
     RichText::new(text).color(MUTED)
+}
+
+pub fn mono() -> FontFamily {
+    FontFamily::Name("mono".into())
+}
+
+/// Small spaced-out monospace caption ("TOOLS", "JUNK FILES").
+pub fn caps(text: &str) -> RichText {
+    RichText::new(text.to_uppercase())
+        .family(mono())
+        .size(11.0)
+        .extra_letter_spacing(1.4)
+        .color(MUTED)
 }
 
 /// Paint a soft drop shadow under `r` (reserved before the widget so it sits beneath it).
@@ -179,13 +192,13 @@ pub fn glass() -> egui::Frame {
     egui::Frame::new()
         .fill(CARD)
         .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(16)
+        .corner_radius(14)
         .inner_margin(18)
         .shadow(egui::Shadow {
-            offset: [0, 6],
+            offset: [0, 8],
             blur: 24,
             spread: 0,
-            color: Color32::from_black_alpha(70),
+            color: Color32::from_black_alpha(60),
         })
 }
 
@@ -194,7 +207,7 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         ui.set_width(ui.available_width());
         ui.vertical(add).inner
     });
-    sheen(ui, r.response.rect, 16.0, 46);
+    sheen(ui, r.response.rect, 14.0, 40);
     r.inner
 }
 
@@ -206,9 +219,9 @@ pub fn nav(ui: &mut egui::Ui, glyph: char, label: &str, selected: bool) -> egui:
         // Fluent-style selection: lit glass pill plus a short accent bar on the left.
         p.rect(
             rect,
-            12,
-            Color32::from_rgba_unmultiplied(140, 170, 255, 46),
-            Stroke::new(1.0, Color32::from_white_alpha(60)),
+            10,
+            Color32::from_white_alpha(16),
+            Stroke::new(1.0, Color32::from_white_alpha(34)),
             egui::StrokeKind::Inside,
         );
         p.rect_filled(
@@ -217,7 +230,7 @@ pub fn nav(ui: &mut egui::Ui, glyph: char, label: &str, selected: bool) -> egui:
             GLOW,
         );
     } else if resp.hovered() {
-        p.rect_filled(rect, 12, RAISED);
+        p.rect_filled(rect, 10, RAISED);
     }
     if ICONS.load(Ordering::Relaxed) {
         p.text(
@@ -225,7 +238,7 @@ pub fn nav(ui: &mut egui::Ui, glyph: char, label: &str, selected: bool) -> egui:
             Align2::LEFT_CENTER,
             glyph,
             FontId::new(16.0, icons_family()),
-            if selected { Color32::WHITE } else { GLOW },
+            if selected { GLOW } else { MUTED },
         );
     }
     p.text(
@@ -250,16 +263,16 @@ pub fn stat(ui: &mut egui::Ui, caption: &str, value: &str, w: f32) {
         .show(ui, |ui| {
             ui.set_width(w - 34.0);
             ui.vertical(|ui| {
-                ui.label(RichText::new(caption).size(15.0).color(TEXT));
+                ui.label(caps(caption));
                 let (num, unit) = value.split_once(' ').unwrap_or((value, ""));
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 5.0;
-                    ui.label(RichText::new(num).size(28.0).family(semibold()).color(TEXT));
-                    ui.label(RichText::new(unit).size(18.0).color(MUTED));
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(RichText::new(num).size(28.0).family(mono()).color(TEXT));
+                    ui.label(caps(unit).size(12.0));
                 });
             });
         });
-    sheen(ui, r.response.rect, 16.0, 46);
+    sheen(ui, r.response.rect, 14.0, 40);
 }
 
 /// Fan mesh: `inner` at `c + off`, fading to `outer` on an ellipse of radii `rx`, `ry` around `c`.
@@ -285,63 +298,58 @@ fn glow(
     p.add(egui::Shape::mesh(m));
 }
 
-/// A glossy 3D sphere lit from the top left: body gradient, specular highlight,
-/// light bounced up from below, and (optionally) a contact shadow.
-pub fn sphere(p: &egui::Painter, c: Pos2, r: f32, base: Color32, shadow: bool) {
-    if shadow {
-        glow(
-            p,
-            c + vec2(0.0, r * 1.02),
-            vec2(0.0, 0.0),
-            r * 0.85,
-            r * 0.22,
-            Color32::from_black_alpha(120),
-            Color32::TRANSPARENT,
-        );
-    }
-    let hi = base.lerp_to_gamma(Color32::WHITE, 0.5);
-    let lo = base.lerp_to_gamma(Color32::BLACK, 0.62);
-    glow(p, c, vec2(-0.32 * r, -0.38 * r), r, r, hi, lo);
-    glow(
-        p,
-        c + vec2(0.0, 0.62 * r),
-        vec2(0.0, 0.0),
-        0.55 * r,
-        0.22 * r,
-        GLOW.gamma_multiply(0.45),
-        Color32::TRANSPARENT,
-    );
-    glow(
-        p,
-        c + vec2(-0.3 * r, -0.48 * r),
-        vec2(0.0, 0.0),
-        0.36 * r,
-        0.2 * r,
-        Color32::from_white_alpha(170),
-        Color32::TRANSPARENT,
-    );
-    p.circle_stroke(c, r - 0.5, Stroke::new(1.0, Color32::from_white_alpha(46)));
-}
-
-/// 3D sphere action button with an icon and a caption underneath. Lifts on hover.
+/// Frosted glass lens action button: lit from the top, hairline rim, and a thin
+/// accent arc like a HUD reticle that brightens and turns on hover.
 pub fn orb(ui: &mut egui::Ui, glyph: char, label: &str, w: f32) -> egui::Response {
+    use std::f32::consts::PI;
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 112.0), Sense::click());
-    let up = ui.ctx().animate_bool(resp.id, resp.hovered()) * 3.0;
-    let c = Pos2::new(rect.center().x, rect.top() + 40.0 - up);
+    let h = ui.ctx().animate_bool(resp.id, resp.hovered());
+    let c = Pos2::new(rect.center().x, rect.top() + 40.0 - h * 2.0);
+    let r = 31.0;
     let p = ui.painter();
-    let base = if resp.is_pointer_button_down_on() {
-        ORB.lerp_to_gamma(Color32::BLACK, 0.2)
+    glow(
+        p,
+        c + vec2(0.0, r * 1.05),
+        vec2(0.0, 0.0),
+        r * 0.8,
+        r * 0.18,
+        Color32::from_black_alpha(90),
+        Color32::TRANSPARENT,
+    );
+    let press = if resp.is_pointer_button_down_on() {
+        0.6
     } else {
-        ORB.lerp_to_gamma(GLOW, up / 3.0 * 0.25)
+        1.0
     };
-    sphere(p, c, 32.0, base, true);
+    glow(
+        p,
+        c,
+        vec2(0.0, -r * 0.55),
+        r,
+        r,
+        Color32::from_white_alpha((70.0 + 30.0 * h) as u8).gamma_multiply(press),
+        Color32::from_white_alpha(16),
+    );
+    p.circle_stroke(c, r, Stroke::new(1.0, Color32::from_white_alpha(70)));
+    // HUD arc: a thin accent segment just outside the rim.
+    let spin = h * 0.6;
+    let pts: Vec<Pos2> = (0..=24)
+        .map(|i| {
+            let a = -PI * 0.85 + spin + i as f32 / 24.0 * PI * 0.55;
+            c + vec2(a.cos(), a.sin()) * (r + 6.0)
+        })
+        .collect();
+    p.add(egui::Shape::line(
+        pts,
+        Stroke::new(1.5, GLOW.gamma_multiply(0.45 + 0.55 * h)),
+    ));
     if ICONS.load(Ordering::Relaxed) {
         p.text(
             c + vec2(0.0, 1.0),
             Align2::CENTER_CENTER,
             glyph,
-            FontId::new(24.0, icons_family()),
-            Color32::WHITE,
+            FontId::new(23.0, icons_family()),
+            TEXT,
         );
     }
     p.text(
@@ -352,95 +360,41 @@ pub fn orb(ui: &mut egui::Ui, glyph: char, label: &str, w: f32) -> egui::Respons
         TEXT,
     );
     if resp.has_focus() {
-        p.circle_stroke(c, 37.0, Stroke::new(2.0, GLOW));
+        p.circle_stroke(c, r + 5.0, Stroke::new(2.0, GLOW));
     }
     let name = label.to_string();
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// A shaded tube along a circle from angle `a0` to `a1`: darker at both edges, lit along
-/// the middle and brighter on the top half, so it reads as a raised 3D band.
-fn tube(
-    p: &egui::Painter,
-    c: Pos2,
-    r: f32,
-    w: f32,
-    (a0, a1): (f32, f32),
-    (from, to): (Color32, Color32),
-) {
-    let n = (((a1 - a0).abs() / std::f32::consts::TAU) * 96.0)
-        .ceil()
-        .max(2.0) as u32;
-    let mut m = egui::Mesh::default();
-    for i in 0..=n {
-        let t = i as f32 / n as f32;
-        let a = a0 + (a1 - a0) * t;
-        let dir = vec2(a.cos(), a.sin());
-        let lit = 0.82 + 0.18 * -a.sin(); // light from above
-        let col = from.lerp_to_gamma(to, t).gamma_multiply(lit);
-        let edge = col.lerp_to_gamma(Color32::BLACK, 0.45);
-        let mid = col.lerp_to_gamma(Color32::WHITE, 0.18);
-        m.colored_vertex(c + dir * (r - w / 2.0), edge);
-        m.colored_vertex(c + dir * (r - w / 8.0), mid);
-        m.colored_vertex(c + dir * (r + w / 2.0), edge);
-        if i > 0 {
-            let (q, b) = (3 * (i - 1), 3 * i);
-            for k in 0..2 {
-                m.add_triangle(q + k, q + k + 1, b + k);
-                m.add_triangle(q + k + 1, b + k + 1, b + k);
-            }
-        }
-    }
-    p.add(egui::Shape::mesh(m));
-}
-
-/// 3D progress ring (0..1): a recessed dish holding the Scour logo, a dim tube track,
-/// and a lit tube for the value with a glossy bead at its end.
+/// Flat progress ring (0..1): thin track, solid accent arc with round ends, logo inside.
 pub fn ring(ui: &mut egui::Ui, d: f32, value: f32) {
     use std::f32::consts::{FRAC_PI_2, TAU};
     let (rect, _) = ui.allocate_exact_size(vec2(d, d), Sense::hover());
     let c = rect.center();
-    let w = 13.0;
-    let r = d / 2.0 - w / 2.0 - 4.0;
+    let w = 8.0;
+    let r = d / 2.0 - w / 2.0 - 2.0;
     let p = ui.painter();
-    // Recessed dish: darker toward the top edge, as if shadowed by the rim.
-    glow(
-        p,
-        c,
-        vec2(0.0, r * 0.35),
-        r - w / 2.0,
-        r - w / 2.0,
-        Color32::from_rgba_unmultiplied(40, 52, 110, 120),
-        Color32::from_rgba_unmultiplied(4, 6, 18, 170),
-    );
-    let track = Color32::from_rgb(0x1F, 0x27, 0x4C);
-    tube(p, c, r, w, (0.0, TAU), (track, track));
+    let arc = |a0: f32, a1: f32| -> Vec<Pos2> {
+        let n = ((a1 - a0).abs() / TAU * 120.0).ceil().max(2.0) as usize;
+        (0..=n)
+            .map(|i| {
+                let a = a0 + (a1 - a0) * i as f32 / n as f32;
+                c + vec2(a.cos(), a.sin()) * r
+            })
+            .collect()
+    };
+    p.circle_stroke(c, r, Stroke::new(w, Color32::from_white_alpha(20)));
     let v = value.clamp(0.0, 1.0);
     if v > 0.0 {
         let (a0, a1) = (-FRAC_PI_2, -FRAC_PI_2 + v * TAU);
-        tube(
-            p,
-            c,
-            r,
-            w,
-            (a0, a1),
-            (
-                Color32::from_rgb(0x4F, 0x7B, 0xFF),
-                Color32::from_rgb(0xA6, 0xC4, 0xFF),
-            ),
-        );
-        let end = c + vec2(a1.cos(), a1.sin()) * r;
-        sphere(
-            p,
-            end,
-            w / 2.0 + 1.5,
-            Color32::from_rgb(0x9C, 0xBC, 0xFF),
-            false,
-        );
+        p.add(egui::Shape::line(arc(a0, a1), Stroke::new(w, GLOW)));
+        for a in [a0, a1] {
+            p.circle_filled(c + vec2(a.cos(), a.sin()) * r, w / 2.0, GLOW);
+        }
     }
     if let Some(t) = LOGO.get() {
-        let s = d * 0.5;
+        let s = d * 0.56;
         p.image(
             t.id(),
             Rect::from_center_size(c, vec2(s, s)),
@@ -497,40 +451,34 @@ pub fn sparkline(ui: &mut egui::Ui, values: &[f32], h: f32, color: Color32) {
     p.add(egui::Shape::line(pts, Stroke::new(2.0, color)));
 }
 
-/// Deep navy backdrop with two soft blooms in the same blue/indigo family.
+/// Ink paper backdrop: neutral charcoal, paper grain, a faint dot grid, and two
+/// quiet blooms (electric blue top right, warm paper bottom left).
 pub fn background(ctx: &egui::Context) {
     let rect = ctx.content_rect();
     let p = ctx.layer_painter(egui::LayerId::background());
     let mut m = egui::Mesh::default();
-    m.colored_vertex(rect.left_top(), Color32::from_rgb(0x08, 0x0B, 0x18));
-    m.colored_vertex(rect.right_top(), Color32::from_rgb(0x0B, 0x11, 0x28));
-    m.colored_vertex(rect.right_bottom(), Color32::from_rgb(0x0D, 0x12, 0x2E));
-    m.colored_vertex(rect.left_bottom(), Color32::from_rgb(0x0A, 0x0D, 0x22));
+    m.colored_vertex(rect.left_top(), Color32::from_rgb(0x10, 0x11, 0x13));
+    m.colored_vertex(rect.right_top(), Color32::from_rgb(0x12, 0x13, 0x17));
+    m.colored_vertex(rect.right_bottom(), Color32::from_rgb(0x15, 0x16, 0x19));
+    m.colored_vertex(rect.left_bottom(), Color32::from_rgb(0x13, 0x13, 0x15));
     m.add_triangle(0, 1, 2);
     m.add_triangle(0, 2, 3);
     p.add(egui::Shape::mesh(m));
     let span = rect.width().max(rect.height());
     for (fx, fy, rx, ry, col) in [
         (
-            0.92,
-            0.02,
-            0.62,
-            0.42,
-            Color32::from_rgba_unmultiplied(64, 110, 255, 62),
-        ),
-        (
-            0.08,
-            1.02,
-            0.65,
-            0.40,
-            Color32::from_rgba_unmultiplied(98, 78, 240, 52),
-        ),
-        (
+            0.95,
+            -0.05,
             0.55,
-            0.60,
-            0.40,
-            0.30,
-            Color32::from_rgba_unmultiplied(50, 70, 170, 22),
+            0.38,
+            Color32::from_rgba_unmultiplied(70, 105, 255, 34),
+        ),
+        (
+            0.02,
+            1.05,
+            0.55,
+            0.35,
+            Color32::from_rgba_unmultiplied(236, 226, 205, 14),
         ),
     ] {
         let c = Pos2::new(
@@ -547,6 +495,38 @@ pub fn background(ctx: &egui::Context) {
             Color32::TRANSPARENT,
         );
     }
+    let dot = Color32::from_white_alpha(9);
+    let step = 28.0;
+    let mut y = rect.top() + step / 2.0;
+    while y < rect.bottom() {
+        let mut x = rect.left() + step / 2.0;
+        while x < rect.right() {
+            p.circle_filled(Pos2::new(x, y), 0.8, dot);
+            x += step;
+        }
+        y += step;
+    }
+    if let Some(t) = GRAIN.get() {
+        let uv = Rect::from_min_max(
+            Pos2::ZERO,
+            Pos2::new(rect.width() / 160.0, rect.height() / 160.0),
+        );
+        p.image(t.id(), rect, uv, Color32::WHITE);
+    }
+}
+
+/// 160x160 tileable paper grain: white specks with low random alpha.
+fn grain() -> egui::ColorImage {
+    let mut seed: u32 = 0x9E37_79B9;
+    let px: Vec<Color32> = (0..160 * 160)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            Color32::from_white_alpha((seed % 13) as u8)
+        })
+        .collect();
+    egui::ColorImage::new([160, 160], px)
 }
 
 pub fn setup(ctx: &egui::Context) {
@@ -567,6 +547,10 @@ pub fn setup(ctx: &egui::Context) {
     let regular = load("segoe", &["segoeui.ttf"]);
     let bold = load("segoe-semibold", &["seguisb.ttf"]);
     let icons = load("fluent", &["SegoeIcons.ttf", "segmdl2.ttf"]);
+    let mono_font = load(
+        "cascadia",
+        &["CascadiaMono.ttf", "CascadiaCode.ttf", "consola.ttf"],
+    );
     if regular {
         fonts
             .families
@@ -593,6 +577,11 @@ pub fn setup(ctx: &egui::Context) {
         }
     }
     fonts.families.insert(semibold(), semi);
+    let mut m = fonts.families[&FontFamily::Monospace].clone();
+    if mono_font {
+        m.insert(0, "cascadia".into());
+    }
+    fonts.families.insert(mono(), m);
     fonts.families.insert(
         icons_family(),
         if icons {
@@ -615,6 +604,14 @@ pub fn setup(ctx: &egui::Context) {
         let _ = LOGO.set(ctx.load_texture("scour-logo", ci, egui::TextureOptions::LINEAR));
     }
 
+    if GRAIN.get().is_none() {
+        let opts = egui::TextureOptions {
+            wrap_mode: egui::TextureWrapMode::Repeat,
+            ..egui::TextureOptions::NEAREST
+        };
+        let _ = GRAIN.set(ctx.load_texture("scour-grain", grain(), opts));
+    }
+
     ctx.set_theme(egui::Theme::Dark);
     ctx.style_mut_of(egui::Theme::Dark, |s| {
         s.text_styles
@@ -629,9 +626,9 @@ pub fn setup(ctx: &egui::Context) {
         *v = egui::Visuals::dark();
         v.panel_fill = Color32::TRANSPARENT;
         v.window_fill = SURFACE;
-        v.extreme_bg_color = Color32::from_rgba_unmultiplied(8, 10, 30, 170);
+        v.extreme_bg_color = Color32::from_rgba_unmultiplied(6, 6, 8, 170);
         v.faint_bg_color = CARD;
-        v.selection.bg_fill = Color32::from_rgb(0x4C, 0x6F, 0xE8);
+        v.selection.bg_fill = Color32::from_rgb(0x3F, 0x6A, 0xFF);
         v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
         v.hyperlink_color = GLOW;
         v.widgets.noninteractive.fg_stroke.color = TEXT;

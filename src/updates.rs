@@ -8,6 +8,8 @@ pub struct Package {
     pub id: String,
     pub current: String,
     pub available: String,
+    /// winget source the update comes from ("winget" or "msstore").
+    pub source: String,
     pub on: bool,
 }
 
@@ -52,6 +54,11 @@ pub fn parse_winget(text: &str) -> Vec<Package> {
             id: cut(id, ver),
             current: cut(ver, avail),
             available: cut(avail, src),
+            source: if src == usize::MAX {
+                String::new()
+            } else {
+                cut(src, usize::MAX)
+            },
             on: true,
         };
         // Truncated ids ("…") would update the wrong package.
@@ -69,8 +76,9 @@ pub fn outdated() -> Result<Vec<Package>, String> {
         "winget.exe",
         &[
             "upgrade",
-            "--source",
-            "winget",
+            // Every source (winget and Microsoft Store), and apps whose installed
+            // version Windows can't read ("Unknown").
+            "--include-unknown",
             "--disable-interactivity",
             "--accept-source-agreements",
         ],
@@ -79,17 +87,23 @@ pub fn outdated() -> Result<Vec<Package>, String> {
     Ok(parse_winget(&text))
 }
 
-pub fn update(id: &str) -> bool {
+pub fn update(p: &Package) -> bool {
+    let source = if p.source.is_empty() {
+        "winget"
+    } else {
+        &p.source
+    };
     sys::output(
         "winget.exe",
         &[
             "upgrade",
             "--id",
-            id,
+            &p.id,
             "-e",
             "--silent",
+            "--include-unknown",
             "--source",
-            "winget",
+            source,
             "--disable-interactivity",
             "--accept-package-agreements",
             "--accept-source-agreements",
@@ -176,9 +190,19 @@ mod tests {
                  ----------------------------------------------------------------\n\
                  7-Zip 23.01 (x64)  7zip.7zip          23.01     24.08     winget\n\
                  Very Long Name Tha Some.Truncated.Id… 1.0       2.0       winget\n\
-                 2 upgrades available.\n";
+                 Discord            Discord.Discord    Unknown   1.0.9     winget\n\
+                 WhatsApp           9NKSQGP7F2NH       2.24      2.25      msstore\n\
+                 4 upgrades available.\n";
         let p = super::parse_winget(t);
-        assert_eq!(p.len(), 1);
+        assert_eq!(p.len(), 3);
+        assert_eq!(
+            (p[1].current.as_str(), p[1].source.as_str()),
+            ("Unknown", "winget")
+        );
+        assert_eq!(
+            (p[2].id.as_str(), p[2].source.as_str()),
+            ("9NKSQGP7F2NH", "msstore")
+        );
         assert_eq!(
             (
                 p[0].id.as_str(),
