@@ -12,7 +12,7 @@ id = "recycle-bin"
 group = "Windows"
 name = "Recycle Bin"
 note = "Files you already deleted. After emptying, they can't be restored from the Recycle Bin."
-default = true
+default = false
 special = "recycle_bin"
 
 [[item]]

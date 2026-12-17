@@ -150,7 +150,7 @@ pub fn clean_now() {
 
 /// Is a browser running? Its profile lock file can't be opened while it is.
 /// Returns the lock files to hold while cleaning, or None if it's in use.
-fn browser_locks(browser: &str) -> Option<Vec<std::fs::File>> {
+pub fn browser_locks(browser: &str) -> Option<Vec<std::fs::File>> {
     let files: Vec<PathBuf> = if browser == "Firefox" {
         std::fs::read_dir(clean::firefox_profiles())
             .into_iter()
@@ -170,11 +170,6 @@ fn browser_locks(browser: &str) -> Option<Vec<std::fs::File>> {
         held.push(sys::try_lock(&f, false)?);
     }
     Some(held)
-}
-
-/// True when the browser isn't running (its profile lock can be taken).
-pub fn browser_closed(browser: &str) -> bool {
-    browser_locks(browser).is_some()
 }
 
 fn installed(browser: &str) -> bool {
@@ -212,23 +207,27 @@ pub fn background() {
             std::thread::sleep(Duration::from_secs(60));
             continue;
         }
-        if s.browser_close {
+        // While Scour itself scans or cleans, it holds browser locks too, which would look
+        // like the browser running and then closing: skip the check this round.
+        let idle = if s.browser_close { clean::lock() } else { None };
+        if let Some(_idle) = idle {
             for b in browsers.iter().filter(|b| installed(b)) {
                 match browser_locks(b) {
                     None => {
                         was_open.insert(b, true);
                     }
                     Some(held) => {
-                        if was_open.insert(b, false) == Some(true)
-                            && let Some(_l) = clean::lock()
-                        {
+                        // Let go of the profile locks before cleaning: the database cleaner
+                        // takes them again itself, and our own open handle would make it
+                        // think the browser is still running.
+                        drop(held);
+                        if was_open.insert(b, false) == Some(true) {
                             let freed: u64 = clean::browser_targets(b, s.browser_cookies)
                                 .iter()
                                 .map(|t| clean::run(t, true).bytes)
                                 .sum();
                             settings::update(|st| st.total_cleaned += freed);
                         }
-                        drop(held);
                     }
                 }
             }

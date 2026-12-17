@@ -10,18 +10,18 @@ A free, open-source PC cleaner and optimizer for Windows 11. No ads, no upsells,
 
 | Area | Features |
 |---|---|
-| Cleaning | Health Check, Custom Clean (Windows, browsers, apps, games), full list of every file and its size before deleting, exclusions, clean history |
-| Automatic | Smart Cleaning (when junk passes a size you choose), scheduled cleaning (daily, weekly or at sign-in), clean when a browser closes |
-| Speed | Performance Optimizer (put startup programs and background tasks to sleep), Startup manager |
+| Cleaning | Health Check, Custom Clean (Windows, browsers, apps, games), full list of every file and its size before deleting, and a clean that removes exactly that list (anything new or changed since is left alone), exclusions, recent cleans |
+| Automatic | Smart Cleaning (when junk passes a size you choose), scheduled cleaning (daily, weekly or at sign-in), clean when a browser closes. Automatic cleaning only removes the items ticked by default |
+| Speed | Startup & Speed: put startup programs and background tasks to sleep, scheduled tasks, right-click menu add-ons |
 | Apps | Uninstaller with leftover cleanup, Software Updater (winget), browser extension permission check |
 | Space | Disk Analyzer (by type, folder map, largest files), Duplicate Finder |
-| System | System Restore points, Drive Wiper (free space only) |
+| System | System Restore points |
+| Windows Privacy | Turn off telemetry, ad tracking and fingerprinting; each switch shows its real state, and Undo puts back what you had before |
 | Privacy | Cookie Manager (keep chosen sites signed in), browser history/sessions/form data, Firefox history without losing bookmarks, database compacting, recent-file lists and Run history, clipboard, file shredder (also in Explorer's right-click menu), decoy files |
-| Expert mode | Locked by default: saved passwords, folder view history (shellbags), Deep Scan (Thumbs.db, .DS_Store, .bak, Office ~$ files anywhere), Drive Wiper, decoy files |
+| Expert mode | Locked by default: saved passwords, folder view history (shellbags), Deep Scan (Thumbs.db, .DS_Store, .bak, Office ~$ files anywhere), decoy files, Drive Wiper (free space only), conservative registry fixer with backup and undo, optional driver updates from Windows Update |
 | Rules | 70+ built-in cleaners as simple data files, your own rules folder (Scour .toml or CleanerML .xml), and optional community rules (Winapp2.ini, thousands of apps) downloaded only when you press the button |
 | Command line | `Scour.exe --list`, `--preview`, `--clean <ids or --defaults>`, `--shred <path>` for scripts and Task Scheduler |
 | Portable | Put an empty `portable.txt` next to `Scour.exe` to keep all settings beside it (USB sticks) |
-| Advanced | Conservative registry fixer with backup and undo, optional driver updates from Windows Update |
 
 ## Privacy
 

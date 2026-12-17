@@ -87,8 +87,9 @@ pub(crate) fn expand(p: &str) -> String {
             sys::env_path("ProgramFiles").display().to_string(),
         ),
     ] {
-        let lower = s.to_lowercase();
-        if let Some(i) = lower.find(&k.to_lowercase()) {
+        // ASCII-only lowercasing keeps byte offsets valid for any path text.
+        let lower = s.to_ascii_lowercase();
+        if let Some(i) = lower.find(&k.to_ascii_lowercase()) {
             s = format!("{}{v}{}", &s[..i], &s[i + k.len()..]);
         }
     }

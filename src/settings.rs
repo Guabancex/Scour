@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Settings {
+    /// File format version, so later releases can read and migrate older files.
+    pub version: u32,
     pub smart: bool,
     pub smart_auto: bool,
     pub threshold_mb: u64,
@@ -47,6 +49,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            version: 1,
             smart: false,
             smart_auto: false,
             threshold_mb: 500,
@@ -115,6 +118,11 @@ pub fn update(f: impl FnOnce(&mut Settings)) -> Settings {
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    let Some(lock) = lock else {
+        // Another Scour process kept the lock for 2 s: don't risk writing over its change.
+        crate::sys::log("settings are busy; change not saved");
+        return load();
+    };
     let Some(mut s) = load_checked() else {
         crate::sys::log("settings.json could not be read; not overwriting it");
         return Settings::default();

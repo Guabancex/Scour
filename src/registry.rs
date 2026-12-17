@@ -167,11 +167,16 @@ mod win {
     }
 
     fn split(key: &str) -> (HKEY, &str) {
-        match key.split_once('\\') {
-            Some(("HKLM", rest)) => (HKEY_LOCAL_MACHINE, rest),
-            Some((_, rest)) => (HKEY_CURRENT_USER, rest),
-            None => (HKEY_CURRENT_USER, ""),
-        }
+        let (root, rest) = key.split_once('\\').unwrap_or((key, ""));
+        let h = match root.to_ascii_uppercase().as_str() {
+            "HKLM" | "HKEY_LOCAL_MACHINE" => HKEY_LOCAL_MACHINE,
+            "HKCU" | "HKEY_CURRENT_USER" => HKEY_CURRENT_USER,
+            "HKCR" | "HKEY_CLASSES_ROOT" => HKEY_CLASSES_ROOT,
+            "HKU" | "HKEY_USERS" => HKEY_USERS,
+            // Unknown root: a null key makes every open fail instead of touching HKCU.
+            _ => std::ptr::null_mut(),
+        };
+        (h, rest)
     }
 
     struct Key(HKEY);

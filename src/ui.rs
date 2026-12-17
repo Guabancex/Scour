@@ -40,7 +40,6 @@ pub mod ic {
     pub const DEVICES: char = '\u{E772}';
     pub const SYNC: char = '\u{E895}';
     pub const TRASH: char = '\u{E74D}';
-    pub const POWER: char = '\u{E7E8}';
     pub const PUZZLE: char = '\u{EA86}';
     pub const PIE: char = '\u{EB05}';
     pub const COPY: char = '\u{E8C8}';
@@ -170,22 +169,6 @@ pub fn small_button(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Respo
         .corner_radius(14)
         .min_size(vec2(84.0, 28.0));
     pill(ui, b, enabled, 14, false)
-}
-
-pub fn small_button_fill(
-    ui: &mut egui::Ui,
-    text: &str,
-    fill: Color32,
-    enabled: bool,
-) -> egui::Response {
-    if fill != ACCENT {
-        return small_button(ui, text, enabled);
-    }
-    let b = egui::Button::new(RichText::new(text).color(ACCENT_TEXT))
-        .fill(ACCENT)
-        .corner_radius(14)
-        .min_size(vec2(84.0, 28.0));
-    pill(ui, b, enabled, 14, true)
 }
 
 pub fn glass() -> egui::Frame {

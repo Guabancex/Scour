@@ -6,12 +6,25 @@ use crate::clean::Stats;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
-fn open(p: &Path, secure: bool) -> Option<Connection> {
-    let c = Connection::open(p).ok()?;
+/// Open an existing database. A preview opens it read-only, so Analyze never changes or
+/// creates browser files.
+fn open(p: &Path, secure: bool, write: bool) -> Option<Connection> {
+    use rusqlite::OpenFlags;
+    if !p.is_file() {
+        return None;
+    }
+    let flags = if write {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    };
+    let c = Connection::open_with_flags(p, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
     c.busy_timeout(std::time::Duration::from_millis(500)).ok()?;
-    // secure_delete: deleted rows are overwritten with zeros, not just unlinked.
-    c.pragma_update(None, "secure_delete", if secure { "ON" } else { "OFF" })
-        .ok()?;
+    if write {
+        // secure_delete: deleted rows are overwritten with zeros, not just unlinked.
+        c.pragma_update(None, "secure_delete", if secure { "ON" } else { "OFF" })
+            .ok()?;
+    }
     Some(c)
 }
 
@@ -21,7 +34,10 @@ fn size(p: &Path) -> u64 {
 
 /// Run `sql` (deleting rows) and VACUUM; counts rows removed and bytes freed.
 fn scrub(p: &Path, sql: &[&str], delete: bool, secure: bool, s: &mut Stats) {
-    let Some(c) = open(p, secure) else {
+    if !p.is_file() {
+        return;
+    }
+    let Some(c) = open(p, secure, delete) else {
         s.skipped += 1;
         return;
     };
@@ -90,10 +106,6 @@ pub fn firefox_profiles() -> Vec<PathBuf> {
         .collect()
 }
 
-fn closed(browser: &str) -> bool {
-    crate::auto::browser_closed(browser)
-}
-
 /// What a database job does.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Job {
@@ -137,10 +149,11 @@ pub fn run(job: Job, delete: bool) -> Stats {
     let (secure, keep) = (st.secure_delete, st.cookie_keep);
     let mut s = Stats::default();
     for (b, p) in chromium_profiles() {
-        if !closed(b) {
+        // Hold the browser's profile lock for the whole job, so it can't start mid-clean.
+        let Some(_held) = crate::auto::browser_locks(b) else {
             s.skipped += 1;
             continue;
-        }
+        };
         match job {
             Job::Vacuum => {
                 for f in [
@@ -178,10 +191,10 @@ pub fn run(job: Job, delete: bool) -> Stats {
             Job::FirefoxHistory => {}
         }
     }
-    if !closed("Firefox") {
+    let Some(_held) = crate::auto::browser_locks("Firefox") else {
         s.skipped += 1;
         return s;
-    }
+    };
     for p in firefox_profiles() {
         match job {
             Job::Vacuum => {

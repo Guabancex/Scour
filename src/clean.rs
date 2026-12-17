@@ -78,7 +78,7 @@ pub struct Target {
     files: Vec<PathBuf>,
     profiles: Option<(PathBuf, Vec<String>, Vec<String>)>,
     prefix: Option<(PathBuf, String, String)>,
-    recycle_bin: bool,
+    pub recycle_bin: bool,
     skip_if_update_pending: bool,
     /// High-impact item: only usable in Expert mode.
     pub expert: bool,
@@ -99,6 +99,21 @@ pub struct Stats {
     /// Up to SAMPLES (path, size) pairs that were found, for the file list. Size 0: cleaned
     /// inside (a database or registry key) rather than deleted.
     pub samples: Vec<(PathBuf, u64)>,
+    /// Every file a scan found (path, size, modified): the exact list a clean may delete.
+    pub plan: Vec<(PathBuf, u64, Option<SystemTime>)>,
+}
+
+/// Set by the Stop button: walks and cleans finish the current file and return.
+pub static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn stopped() -> bool {
+    STOP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Any file whose path contains an exclusion (lowercased) is never cleaned. Kept broad on
+/// purpose: a wider match can only make Scour delete less.
+pub fn excluded(lower_path: &str, x: &str) -> bool {
+    lower_path.contains(x)
 }
 
 pub const SAMPLES: usize = 5000;
@@ -396,6 +411,22 @@ pub fn receipt(label: &str, s: &Stats) {
     ));
 }
 
+/// The last `n` cleans from the local log, newest first (manual, scheduled and automatic).
+pub fn recent(n: usize) -> Vec<String> {
+    let log = std::fs::read_to_string(crate::sys::logs_dir().join("scour.log")).unwrap_or_default();
+    log.lines()
+        .rev()
+        .filter_map(|l| {
+            let (when, rest) = l.split_once(" clean | ")?;
+            let mut p = rest.split(" | ");
+            let (what, bytes, files) = (p.next()?, p.next()?, p.next()?);
+            let mb = bytes.trim_end_matches(" bytes").parse::<f64>().ok()? / 1e6;
+            Some(format!("{when}  ·  {what}  ·  {files}, {mb:.1} MB"))
+        })
+        .take(n)
+        .collect()
+}
+
 /// Windows is in the middle of installing an update.
 fn update_pending() -> bool {
     [
@@ -468,7 +499,7 @@ fn file(path: &Path, meta: &fs::Metadata, c: &Ctx, s: &mut Stats) {
         return;
     }
     let lower = path.to_string_lossy().to_lowercase();
-    if c.exclusions.iter().any(|x| lower.contains(x.as_str())) {
+    if c.exclusions.iter().any(|x| excluded(&lower, x)) {
         s.skipped += 1;
         return;
     }
@@ -478,6 +509,10 @@ fn file(path: &Path, meta: &fs::Metadata, c: &Ctx, s: &mut Stats) {
     }
     s.bytes += meta.len();
     s.files += 1;
+    if !c.delete {
+        s.plan
+            .push((path.to_path_buf(), meta.len(), meta.modified().ok()));
+    }
     if s.samples.len() < SAMPLES {
         s.samples.push((path.to_path_buf(), meta.len()));
     }
@@ -489,9 +524,13 @@ fn walk(dir: &Path, c: &Ctx, s: &mut Stats) {
         return;
     };
     for e in entries.flatten() {
+        if stopped() {
+            return;
+        }
         let path = e.path();
-        // symlink_metadata: never follow links/junctions out of the folder being cleaned.
-        let Ok(meta) = fs::symlink_metadata(&path) else {
+        // DirEntry::metadata never follows links/junctions out of the folder being cleaned,
+        // and on Windows it reuses what the folder listing already returned.
+        let Ok(meta) = e.metadata() else {
             continue;
         };
         if meta.file_type().is_symlink() {
@@ -534,13 +573,89 @@ pub fn run(t: &Target, delete: bool) -> Stats {
             ..Default::default()
         };
     }
-    let exclusions = crate::settings::load()
-        .exclusions
-        .iter()
-        .map(|x| x.trim().to_lowercase())
-        .filter(|x| !x.is_empty())
-        .collect();
-    run_with(t, delete, exclusions)
+    run_with(t, delete, exclusions())
+}
+
+/// The user's exclusions, read once per scan or clean.
+fn exclusions() -> Vec<String> {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(std::time::Instant, Vec<String>)>> = Mutex::new(None);
+    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    match &*c {
+        Some((t, v)) if t.elapsed().as_secs() < 5 => v.clone(),
+        _ => {
+            let v: Vec<String> = crate::settings::load()
+                .exclusions
+                .iter()
+                .map(|x| x.trim().to_lowercase())
+                .filter(|x| !x.is_empty())
+                .collect();
+            *c = Some((std::time::Instant::now(), v.clone()));
+            v
+        }
+    }
+}
+
+/// Clean exactly what a scan found: each planned file is deleted only if it is still a plain
+/// file with the same size and modified time. Anything new or changed since the scan is left
+/// alone and counted as skipped. Items without a file list (browser databases, registry
+/// trails, Recycle Bin) clean their own category, as shown in the preview.
+pub fn apply(t: &Target, scan: &Stats) -> Stats {
+    if t.recycle_bin || t.special.is_some() || !t.reg_keys.is_empty() {
+        return run(t, true);
+    }
+    let mut s = Stats::default();
+    // Folders to tidy afterwards, with their modified time from before anything is deleted
+    // (deleting a file makes its folder look brand new). Never a cleaner's own root.
+    let (mut tops, _) = roots(t);
+    tops.extend(t.patterns.iter().flat_map(|(d, _, _)| expand_dirs(d)));
+    let mut dirs: std::collections::BTreeMap<PathBuf, Option<SystemTime>> = Default::default();
+    for (p, _, _) in &scan.plan {
+        let mut d = p.parent();
+        while let Some(dir) = d {
+            if tops.iter().any(|r| r == dir)
+                || !tops.iter().any(|r| dir.starts_with(r))
+                || dirs.contains_key(dir)
+            {
+                break;
+            }
+            let m = fs::symlink_metadata(dir).and_then(|m| m.modified()).ok();
+            dirs.insert(dir.to_path_buf(), m);
+            d = dir.parent();
+        }
+    }
+    for (p, size, modified) in &scan.plan {
+        if stopped() {
+            break;
+        }
+        let same = fs::symlink_metadata(p).is_ok_and(|m| {
+            m.is_file()
+                && !m.file_type().is_symlink()
+                && m.len() == *size
+                && m.modified().ok() == *modified
+        });
+        if !same || fs::remove_file(p).is_err() {
+            s.skipped += 1;
+            continue;
+        }
+        s.bytes += size;
+        s.files += 1;
+        if s.samples.len() < SAMPLES {
+            s.samples.push((p.clone(), *size));
+        }
+    }
+    // Deepest first, so a folder is empty by the time its parent is tried. remove_dir only
+    // succeeds on empty folders; folders inside the age limit stay.
+    let cut = t.min_age.and_then(|a| SystemTime::now().checked_sub(a));
+    let mut order: Vec<(&PathBuf, &Option<SystemTime>)> = dirs.iter().collect();
+    order.sort_by_key(|(d, _)| std::cmp::Reverse(d.components().count()));
+    for (d, m) in order {
+        let young = cut.is_some_and(|cut| m.is_none_or(|m| m > cut));
+        if !young {
+            let _ = fs::remove_dir(d);
+        }
+    }
+    s
 }
 
 /// Privacy trails in the registry (recent lists, shellbags): counted, backed up, then emptied.
@@ -593,7 +708,10 @@ fn run_with(t: &Target, delete: bool, exclusions: Vec<String>) -> Stats {
 /// Files in `dir` (and below, if `recurse`) whose names match one of `pats`. Links are never followed.
 fn walk_matching(dir: &Path, pats: &[String], recurse: bool, c: &Ctx, s: &mut Stats) {
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let Ok(meta) = fs::symlink_metadata(e.path()) else {
+        if stopped() {
+            return;
+        }
+        let Ok(meta) = e.metadata() else {
             continue;
         };
         if meta.file_type().is_symlink() {
@@ -691,6 +809,79 @@ mod tests {
     }
 
     /// A link inside a cleaned folder must never lead the walk outside it.
+    #[test]
+    fn clean_deletes_exactly_what_the_scan_listed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("cache");
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("old.tmp"), [0u8; 4]).unwrap();
+        fs::write(root.join("sub/changed.tmp"), [0u8; 4]).unwrap();
+        let t = Target {
+            dirs: vec![root.clone()],
+            ..Default::default()
+        };
+        let scan = run_with(&t, false, vec![]);
+        assert_eq!(scan.plan.len(), 2);
+        // After the scan: one new file appears, one listed file grows.
+        fs::write(root.join("new.tmp"), [0u8; 4]).unwrap();
+        fs::write(root.join("sub/changed.tmp"), [0u8; 9]).unwrap();
+        let done = apply(&t, &scan);
+        assert_eq!((done.files, done.bytes, done.skipped), (1, 4, 1));
+        assert!(!root.join("old.tmp").exists());
+        assert!(root.join("new.tmp").exists() && root.join("sub/changed.tmp").exists());
+        assert!(root.exists(), "the cleaner's own folder stays");
+    }
+
+    #[test]
+    fn clean_never_removes_a_folder_that_is_itself_a_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b) = (tmp.path().join("a"), tmp.path().join("a/b"));
+        fs::create_dir_all(b.join("deep")).unwrap();
+        fs::write(b.join("deep/x.tmp"), [0u8; 3]).unwrap();
+        let t = Target {
+            dirs: vec![a.clone(), b.clone()],
+            ..Default::default()
+        };
+        let scan = run_with(&t, false, vec![]);
+        apply(&t, &scan);
+        assert!(!b.join("deep").exists(), "emptied folder removed");
+        assert!(b.exists() && a.exists(), "roots stay");
+    }
+
+    #[test]
+    fn exclusions_match_any_part_of_the_path() {
+        let p = "c:\\users\\me\\appdata\\local\\steamapps\\x.tmp";
+        assert!(excluded(p, "steam"));
+        assert!(!excluded(p, "c:\\windows"));
+    }
+
+    /// Windows junctions (no admin needed) must never be followed out of a cleaned folder.
+    #[cfg(windows)]
+    #[test]
+    fn never_follows_junctions_out_of_the_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, outside) = (tmp.path().join("cache"), tmp.path().join("precious"));
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("photo.jpg"), [1u8; 10]).unwrap();
+        let ok = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(root.join("link"))
+            .arg(&outside)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "mklink /J failed");
+        let t = Target {
+            dirs: vec![root],
+            ..Default::default()
+        };
+        let scan = run_with(&t, false, vec![]);
+        assert!(scan.plan.is_empty());
+        run_with(&t, true, vec![]);
+        assert!(outside.join("photo.jpg").exists());
+    }
+
     #[cfg(unix)]
     #[test]
     fn never_follows_links_out_of_the_folder() {

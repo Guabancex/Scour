@@ -2,7 +2,7 @@
 //! Started by `sys::run_elevated` through a UAC prompt. Arguments are checked strictly:
 //! only the named tasks exist, and every value must have the expected shape.
 
-use crate::{sys, telemetry, tools, updates};
+use crate::{sys, tools, updates, win_privacy};
 
 fn letter(args: &[String]) -> Result<&str, String> {
     match args.first() {
@@ -14,6 +14,28 @@ fn letter(args: &[String]) -> Result<&str, String> {
 fn list_points() -> Result<String, String> {
     sys::ps(tools::LIST_SCRIPT)
         .ok_or_else(|| "Could not read restore points. System Protection may be off.".into())
+}
+
+/// Returned when Windows made no new restore point, so the app can ask the user.
+pub const NO_POINT: &str = "NO_RESTORE_POINT";
+
+/// Make a restore point and check one was really added. Windows silently skips it when
+/// System Protection is off or one was made in the last 24 hours. `force`: go on anyway.
+pub fn restore_point(desc: &str, force: bool) -> Result<(), String> {
+    // Compare the newest sequence number, not the count: when the space is full Windows
+    // deletes the oldest point as it adds one.
+    let newest = || {
+        tools::parse_points(&list_points().unwrap_or_default())
+            .first()
+            .map_or(0, |p| p.seq)
+    };
+    let before = newest();
+    let made = tools::create_restore_point(desc).is_ok() && newest() > before;
+    if made || force {
+        Ok(())
+    } else {
+        Err(NO_POINT.into())
+    }
 }
 
 fn task(name: &str, args: &[String]) -> Result<String, String> {
@@ -47,6 +69,8 @@ fn task(name: &str, args: &[String]) -> Result<String, String> {
                 .ok_or_else(|| "Windows could not TRIM the drive.".into())
         }
         "drivers" => {
+            let force = args.first().is_some_and(|a| a == "force");
+            let args = &args[usize::from(force)..];
             if args.is_empty()
                 || !args
                     .iter()
@@ -54,16 +78,11 @@ fn task(name: &str, args: &[String]) -> Result<String, String> {
             {
                 return Err("Invalid driver list.".into());
             }
-            let _ = tools::create_restore_point("Scour: before driver update");
+            restore_point("Scour: before driver update", force)?;
             sys::ps(&updates::install_script(args))
                 .ok_or_else(|| "Windows Update could not install the drivers.".into())
         }
-        "privacy" => {
-            if args.iter().any(|a| a.starts_with('+')) || args.is_empty() {
-                let _ = tools::create_restore_point("Scour: before privacy changes");
-            }
-            telemetry::apply_machine(args)
-        }
+        "privacy" => win_privacy::apply_machine(args),
         _ => Err("Unknown task.".into()),
     }
 }

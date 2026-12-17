@@ -13,56 +13,78 @@ pub struct Package {
     pub on: bool,
 }
 
-/// Parse `winget upgrade` output. Columns are found from the header line.
+/// Display width of a character: CJK and other wide characters take two columns in the
+/// console, which is how winget pads its table.
+fn width(c: char) -> usize {
+    unicode_width::UnicodeWidthChar::width(c).unwrap_or(0)
+}
+
+/// Parse `winget upgrade` output in any Windows language. The table is found by its
+/// dashed separator line; columns start where the words of the header line above it start
+/// (header names are translated, their positions are not). Positions are counted in
+/// display columns, so wide (CJK) app names don't shift the table.
 pub fn parse_winget(text: &str) -> Vec<Package> {
     // Spinner/progress text is overwritten with '\r'; keep what is visible.
     let lines: Vec<String> = text
         .lines()
         .map(|l| l.rsplit('\r').next().unwrap_or(l).to_string())
         .collect();
-    let Some(h) = lines
-        .iter()
-        .position(|l| l.contains(" Id ") && l.contains("Version") && l.contains("Available"))
-    else {
+    let Some(d) = lines.iter().position(|l| {
+        let t = l.trim();
+        t.len() >= 20 && t.chars().all(|c| c == '-')
+    }) else {
         return vec![];
     };
-    let head: Vec<char> = lines[h].chars().collect();
-    let col = |name: &str| -> Option<usize> {
-        let n: Vec<char> = name.chars().collect();
-        (0..head.len()).find(|&i| head[i..].starts_with(&n) && (i == 0 || head[i - 1] == ' '))
-    };
-    let (Some(id), Some(ver), Some(avail)) = (col("Id"), col("Version"), col("Available")) else {
+    let Some(head) = d.checked_sub(1).map(|h| &lines[h]) else {
         return vec![];
     };
-    let src = col("Source").unwrap_or(usize::MAX);
+    // Display column where each header word starts.
+    let mut starts = vec![];
+    let (mut x, mut prev) = (0, ' ');
+    for c in head.chars() {
+        if c != ' ' && prev == ' ' {
+            starts.push(x);
+        }
+        x += width(c);
+        prev = c;
+    }
+    // Name, Id, Version, Available and optionally Source.
+    if !(4..=5).contains(&starts.len()) {
+        return vec![];
+    }
+    let end = |k: usize| starts.get(k + 1).copied().unwrap_or(usize::MAX);
     let mut out = vec![];
-    for l in lines.iter().skip(h + 1) {
+    for l in lines.iter().skip(d + 1) {
         if l.trim().is_empty() {
             break; // a second table ("explicit targeting") may follow; never touch it
         }
-        if l.trim_start().starts_with('-') {
-            continue;
+        // Split the row at the column positions, counting display width.
+        let mut cols = vec![String::new(); starts.len()];
+        let mut x = 0;
+        for c in l.chars() {
+            let k = starts.iter().rposition(|&s| s <= x).unwrap_or(0);
+            cols[k].push(c);
+            x += width(c);
         }
-        let c: Vec<char> = l.chars().collect();
-        let cut = |a: usize, b: usize| {
-            c.get(a..b.min(c.len()))
-                .map(|s| s.iter().collect::<String>().trim().to_string())
-                .unwrap_or_default()
-        };
+        let cell = |k: usize| cols.get(k).map_or(String::new(), |c| c.trim().to_string());
+        let _ = end;
+        let current = cell(2);
         let p = Package {
-            name: cut(0, id),
-            id: cut(id, ver),
-            current: cut(ver, avail),
-            available: cut(avail, src),
-            source: if src == usize::MAX {
-                String::new()
-            } else {
-                cut(src, usize::MAX)
-            },
-            on: true,
+            name: cell(0),
+            id: cell(1),
+            available: cell(3),
+            source: cell(4),
+            // "Unknown" (in any language) has no digits: leave it for the user to tick.
+            on: current.chars().any(|c| c.is_ascii_digit()),
+            current,
         };
-        // Truncated ids ("…") would update the wrong package.
-        if p.id.is_empty() || p.id.ends_with('…') || p.available.is_empty() || p.id.contains(' ')
+        // A row that isn't a package (summary line), or a truncated id ("…") that would
+        // update the wrong package.
+        if p.id.is_empty()
+            || p.id.ends_with('…')
+            || p.available.is_empty()
+            || p.id.contains(' ')
+            || !p.available.chars().any(|c| c.is_ascii_digit())
         {
             continue;
         }
@@ -167,8 +189,13 @@ pub fn install_script(ids: &[String]) -> String {
 }
 
 /// Install the chosen drivers (one administrator prompt). A restore point is made first.
-pub fn install_drivers(ids: &[String]) -> Result<String, String> {
-    let out = sys::run_elevated("drivers", ids)?;
+/// `force`: go on even if Windows makes no new restore point (the user agreed).
+pub fn install_drivers(ids: &[String], force: bool) -> Result<String, String> {
+    let mut args = ids.to_vec();
+    if force {
+        args.insert(0, "force".into());
+    }
+    let out = sys::run_elevated("drivers", &args)?;
     let (code, reboot) = out.trim().split_once('|').unwrap_or((out.trim(), "False"));
     let mut msg = match code {
         "2" => "Drivers installed.".to_string(),
@@ -211,5 +238,27 @@ mod tests {
             ),
             ("7zip.7zip", "23.01", "24.08")
         );
+    }
+
+    #[test]
+    fn winget_table_in_german_with_wide_names() {
+        // German headers, and a Chinese app name (two console columns per character).
+        let t = "Name               ID                 Version   Verfügbar Quelle\n\
+                 -------------------------------------------------------------------\n\
+                 7-Zip 23.01 (x64)  7zip.7zip          23.01     24.08     winget\n\
+                 微信               Tencent.WeChat     3.9.1     3.9.12    winget\n\
+                 Discord            Discord.Discord    Unbekannt 1.0.9     winget\n\
+                 3 Aktualisierungen verfügbar.\n";
+        let p = super::parse_winget(t);
+        assert_eq!(p.len(), 3);
+        assert_eq!(
+            (
+                p[1].id.as_str(),
+                p[1].current.as_str(),
+                p[1].available.as_str()
+            ),
+            ("Tencent.WeChat", "3.9.1", "3.9.12")
+        );
+        assert!(p[0].on && !p[2].on, "unknown versions start unticked");
     }
 }

@@ -107,7 +107,7 @@ impl App {
             });
             ui.add_space(10.0);
             card(ui, |ui| {
-                ui.label(title("Decoy files (chaff)", 16.0));
+                ui.label(title("Decoy files", 16.0));
                 ui.label(muted("Creates ordinary-looking text notes filled with random words, so real files are harder to pick out. Expert mode."));
                 ui.add_enabled_ui(self.st.expert, |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -161,7 +161,8 @@ impl App {
                     Some("Searching"),
                     move || shred::deep_scan(&root, &stop, &seen),
                     |a, v| {
-                        a.deep = Some(v.into_iter().map(|(p, b)| (p, b, true)).collect());
+                        // Nothing starts ticked: a .bak or .old file may be someone's only backup.
+                        a.deep = Some(v.into_iter().map(|(p, b)| (p, b, false)).collect());
                     },
                 );
             }

@@ -17,11 +17,11 @@ mod settings;
 mod shred;
 mod startup;
 mod sys;
-mod telemetry;
 mod tools;
 mod ui;
 mod updater;
 mod updates;
+mod win_privacy;
 mod winapp2;
 
 use clean::{Stats, Target};
@@ -38,7 +38,6 @@ enum Page {
     Dashboard,
     Health,
     Custom,
-    Optimizer,
     Software,
     Uninstaller,
     Startup,
@@ -60,12 +59,11 @@ const MAIN_PAGES: &NavList = &[
     (Page::Dashboard, ic::HOME, "Dashboard"),
     (Page::Health, ic::HEART, "Health Check"),
     (Page::Custom, ic::BROOM, "Custom Clean"),
-    (Page::Optimizer, ic::SPEED, "Performance Optimizer"),
+    (Page::Startup, ic::SPEED, "Startup & Speed"),
     (Page::Software, ic::SYNC, "Software Updater"),
 ];
 const TOOL_PAGES: &NavList = &[
     (Page::Uninstaller, ic::TRASH, "Uninstaller"),
-    (Page::Startup, ic::POWER, "Startup"),
     (Page::Plugins, ic::PUZZLE, "Browser Plugins"),
     (Page::Disk, ic::PIE, "Disk Analyzer"),
     (Page::Duplicates, ic::COPY, "Duplicate Finder"),
@@ -73,9 +71,10 @@ const TOOL_PAGES: &NavList = &[
     (Page::Privacy, ic::SHIELD, "Privacy Tools"),
     (Page::WinPrivacy, ic::HIDE, "Windows Privacy"),
     (Page::DeepScan, ic::SEARCH, "Deep Scan"),
-    (Page::Wiper, ic::LOCK, "Drive Wiper"),
 ];
+/// Shown only in Expert mode: useful, but easy to misuse or rarely needed.
 const ADVANCED_PAGES: &NavList = &[
+    (Page::Wiper, ic::LOCK, "Drive Wiper"),
     (Page::Registry, ic::WRENCH, "Registry"),
     (Page::Drivers, ic::DEVICES, "Drivers"),
 ];
@@ -88,7 +87,7 @@ enum Msg {
     Apply(Apply),
 }
 
-enum Confirm {
+pub(crate) enum Confirm {
     Clean(Vec<usize>),
     Fix,
     Uninstall(apps::App),
@@ -99,6 +98,16 @@ enum Confirm {
     Drivers,
     Shred(PathBuf),
     DeleteDeep,
+    Privacy(Vec<(&'static str, bool)>),
+    /// Windows didn't make a new restore point; ask before going on without one.
+    NoPoint(Retry),
+}
+
+/// An administrator change to run again without a new restore point.
+#[derive(Clone)]
+pub(crate) enum Retry {
+    Privacy(Vec<(&'static str, bool)>),
+    Drivers(Vec<String>),
 }
 
 /// One line of the Custom Clean file list. `bytes` 0 on a file line means it is cleaned
@@ -152,6 +161,7 @@ struct App {
     /// Windows Privacy: which switches are ticked, and which are already on.
     tweak_on: Vec<bool>,
     tweak_state: Option<Vec<bool>>,
+    tweak_loading: bool,
     apps: Option<Vec<apps::App>>,
     filter: String,
     exts: Option<Vec<plugins::Extension>>,
@@ -178,12 +188,17 @@ struct App {
     cpu: f32,
     ram: f32,
     sampled: std::time::Instant,
+    /// For background threads that aren't `task`s to wake the window.
+    repaint: egui::Context,
+    /// Recent cleans for Settings; cleared after each clean.
+    recent: Option<Vec<String>>,
 }
 
 impl App {
     fn new(ctx: &egui::Context) -> Self {
         ui::setup(ctx);
-        let targets = clean::targets();
+        // Cleaners load in the background (community rules check thousands of apps).
+        let targets: Vec<clean::Target> = vec![];
         let on = targets.iter().map(|t| t.default_on).collect();
         let n = targets.len();
         let (tx, rx) = mpsc::channel();
@@ -218,8 +233,9 @@ impl App {
             startup_tab: 0,
             drivers: None,
             packages: None,
-            tweak_on: vec![true; telemetry::TWEAKS.len()],
+            tweak_on: vec![false; win_privacy::TWEAKS.len()],
             tweak_state: None,
+            tweak_loading: false,
             apps: None,
             filter: String::new(),
             exts: None,
@@ -247,7 +263,10 @@ impl App {
             cpu: 0.0,
             ram: sys::ram_percent(),
             sampled: std::time::Instant::now(),
+            repaint: ctx.clone(),
+            recent: None,
         };
+        app.reload_targets();
         // Quiet start-up work: dashboard startup count and the once-a-day update check.
         app.task(ctx, None, startup::list, |a, v| a.startup = Some(v));
         app.task(ctx, None, updater::check_if_due, |a, u| a.update = u);
@@ -304,7 +323,22 @@ impl App {
         self.notice = Some((ok, msg.into()));
     }
 
+    /// True when every picked item has a fresh scan, so a clean can delete exactly that list.
+    fn scanned(&self, picked: &[usize]) -> bool {
+        self.last_run.as_ref().is_some_and(|(deleted, _)| !deleted)
+            && !picked.is_empty()
+            && picked
+                .iter()
+                .all(|&i| self.results.get(i).is_some_and(Option::is_some))
+    }
+
+    /// Analyze (`delete` false) or clean exactly what the last Analyze listed (`delete` true).
     fn run_clean(&mut self, ctx: &egui::Context, picked: Vec<usize>, delete: bool) {
+        let scans: Vec<Option<Stats>> = picked
+            .iter()
+            .map(|&i| self.results.get(i).cloned().flatten())
+            .collect();
+        clean::STOP.store(false, Ordering::Relaxed);
         self.results = vec![None; self.on.len()];
         self.last_run = None;
         self.log.clear();
@@ -318,12 +352,25 @@ impl App {
                 let Some(_lock) = clean::lock() else {
                     return false;
                 };
-                for i in picked {
+                for (i, scan) in picked.into_iter().zip(scans) {
+                    if clean::STOP.load(Ordering::Relaxed) {
+                        break;
+                    }
                     let _ = tx.send(Msg::Start(i));
                     rctx.request_repaint();
-                    let s = clean::run(&targets[i], delete);
+                    let started = std::time::Instant::now();
+                    let s = match (delete, scan) {
+                        (false, _) => clean::run(&targets[i], false),
+                        (true, Some(scan)) => clean::apply(&targets[i], &scan),
+                        // Never delete what wasn't scanned and shown first.
+                        (true, None) => continue,
+                    };
+                    let what = format!("{} ({})", targets[i].name, targets[i].id);
+                    let ms = started.elapsed().as_millis();
                     if delete {
-                        clean::receipt(&format!("{} ({})", targets[i].name, targets[i].id), &s);
+                        clean::receipt(&format!("{what} in {ms} ms"), &s);
+                    } else {
+                        sys::log(&format!("scan {what}: {} files, {ms} ms", s.files));
                     }
                     let _ = tx.send(Msg::One(i, s));
                 }
@@ -337,6 +384,7 @@ impl App {
                     );
                     return;
                 }
+                a.recent = None;
                 let mut total = Stats::default();
                 a.results.iter().flatten().for_each(|s| total.add(s));
                 // BleachBit-style totals at the end of the file list.
@@ -386,11 +434,13 @@ impl App {
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Start(i) => self.current = Some(i),
-                Msg::One(i, s) => {
+                // A result for a list that has since been reloaded is dropped.
+                Msg::One(i, s) if i < self.results.len() && i < self.targets.len() => {
                     self.log_item(i, &s);
                     self.results[i] = Some(s);
                     self.progress.0 += 1;
                 }
+                Msg::One(..) => {}
                 Msg::Apply(f) => f(self),
             }
         }
@@ -430,6 +480,9 @@ impl App {
         ui.horizontal(|ui| {
             ui.spinner();
             ui.label(muted(text));
+            if self.current.is_some() && ui.small_button("Stop").clicked() {
+                clean::STOP.store(true, Ordering::Relaxed);
+            }
         });
         if self.current.is_some() && t > 0 {
             ui.add(
@@ -547,10 +600,16 @@ impl App {
                     let ow = ui.available_width() / 3.0 - 8.0;
                     ui.horizontal(|ui| {
                         if orb(ui, ic::SPEED, "Speed Up", ow).clicked() {
-                            go = Some(Page::Optimizer);
+                            go = Some(Page::Startup);
                         }
+                        // Scan first and show the list; the clean happens from Custom Clean.
                         if orb(ui, ic::DRIVE, "Free Space", ow).clicked() && !self.busy() {
-                            self.confirm = Some(Confirm::Clean(self.default_targets()));
+                            let d = self.default_targets();
+                            for (i, on) in self.on.iter_mut().enumerate() {
+                                *on = d.contains(&i);
+                            }
+                            go = Some(Page::Custom);
+                            self.run_clean(ui.ctx(), d, false);
                         }
                         if orb(ui, ic::SHIELD, "Privacy Shield", ow).clicked() {
                             go = Some(Page::Privacy);
@@ -659,7 +718,7 @@ impl App {
                 }
             }
             Some((false, t)) => {
-                if button(ui, "Clean now", ACCENT, t.files > 0).clicked() {
+                if button(ui, "Clean now", ACCENT, t.files > 0 && self.scanned(&all)).clicked() {
                     self.confirm = Some(Confirm::Clean(all));
                 }
                 if button(ui, "Review details", RAISED, true).clicked() {
@@ -755,7 +814,13 @@ impl App {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if button(ui, "Run Cleaner", ACCENT, !busy && !picked.is_empty()).clicked() {
+                let ready = self.scanned(&picked);
+                if button(ui, "Run Cleaner", ACCENT, !busy && ready)
+                    .on_disabled_hover_text(
+                        "Press Analyze first: Scour only deletes files it has shown you.",
+                    )
+                    .clicked()
+                {
                     self.confirm = Some(Confirm::Clean(picked.clone()));
                 }
                 if button(ui, "Analyze", RAISED, !busy && !picked.is_empty()).clicked() {
@@ -982,8 +1047,24 @@ impl App {
     }
 
     /// Reload the list of cleaning items (after rules, custom folders or Expert mode change).
+    /// Load every cleaner (built-in, yours, community) off the window's thread.
     fn reload_targets(&mut self) {
-        let t = clean::targets();
+        // Busy while loading: no scan can start against a list that is about to change.
+        self.busy = Some("Loading cleaners".into());
+        let (tx, ctx) = (self.tx.clone(), self.repaint.clone());
+        std::thread::spawn(move || {
+            let t = clean::targets();
+            let _ = tx.send(Msg::Apply(Box::new(move |a: &mut App| {
+                if a.busy.as_deref() == Some("Loading cleaners") {
+                    a.busy = None;
+                }
+                a.set_targets(t);
+            })));
+            ctx.request_repaint();
+        });
+    }
+
+    fn set_targets(&mut self, t: Vec<clean::Target>) {
         self.on = t.iter().map(|t| t.default_on).collect();
         self.results = vec![None; t.len()];
         self.targets = Arc::new(t);
@@ -1034,10 +1115,6 @@ impl App {
         false
     }
 
-    fn optimizer(&mut self, ui: &mut egui::Ui) {
-        self.page(ui, "Performance Optimizer", "Put programs to sleep so they stop starting with Windows and running in the background. They stay installed; wake them any time.", App::optimizer_bottom, App::optimizer_body);
-    }
-
     fn optimizer_bottom(&mut self, ui: &mut egui::Ui) {
         self.busy_line(ui);
         let (on, off) = self.startup_counts();
@@ -1051,50 +1128,8 @@ impl App {
         });
     }
 
-    fn optimizer_body(&mut self, ui: &mut egui::Ui) {
-        if !self.ensure_startup(ui) {
-            return;
-        }
-        let busy = self.busy();
-        let mut act = None;
-        list(ui, |ui| {
-            if self.startup.as_ref().is_some_and(Vec::is_empty) {
-                ui.label(muted("No startup programs or background tasks found."));
-            }
-            for (i, it) in self.startup.iter().flatten().enumerate() {
-                row(
-                    ui,
-                    i,
-                    |ui| {
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(&it.name).color(TEXT));
-                            ui.label(RichText::new(it.kind()).size(12.0).color(MUTED));
-                        });
-                    },
-                    |ui| {
-                        let (label, col) = if it.enabled {
-                            ("Sleep", RAISED)
-                        } else {
-                            ("Wake", ACCENT)
-                        };
-                        if small_button_fill(ui, label, col, !busy).clicked() {
-                            act = Some((i, !it.enabled));
-                        }
-                        ui.label(
-                            RichText::new(if it.enabled { "Awake" } else { "Asleep" })
-                                .color(if it.enabled { MUTED } else { SUCCESS }),
-                        );
-                    },
-                );
-            }
-        });
-        if let Some((i, on)) = act {
-            self.toggle_startup(ui.ctx(), i, on);
-        }
-    }
-
     fn startup_page(&mut self, ui: &mut egui::Ui) {
-        self.page(ui, "Startup", "Everything that starts with Windows: startup programs, scheduled tasks and right-click menu add-ons.", App::optimizer_bottom, App::startup_body);
+        self.page(ui, "Startup & Speed", "Everything that starts with Windows: startup programs, scheduled tasks and right-click menu add-ons. Put programs to sleep so they stop slowing down startup; they stay installed, and you can wake them any time.", App::optimizer_bottom, App::startup_body);
     }
 
     fn startup_body(&mut self, ui: &mut egui::Ui) {
@@ -2211,7 +2246,20 @@ impl App {
                     });
                     ui.radio_value(&mut d.smart_auto, false, "Ask me first");
                     ui.radio_value(&mut d.smart_auto, true, "Clean automatically");
+                    ui.label(muted("Automatic and scheduled cleaning only ever remove the items ticked by default in Custom Clean, and each one is listed under Recent cleans."));
                 });
+            });
+            ui.add_space(8.0);
+            card(ui, |ui| {
+                ui.label(title("Recent cleans", 15.0));
+                // Read the log once, not on every frame.
+                let r = self.recent.get_or_insert_with(|| clean::recent(8)).clone();
+                if r.is_empty() {
+                    ui.label(muted("Nothing cleaned yet."));
+                }
+                for l in r {
+                    ui.label(RichText::new(l).family(mono()).size(11.5).color(MUTED));
+                }
             });
             ui.add_space(8.0);
             card(ui, |ui| {
@@ -2290,7 +2338,7 @@ impl App {
             ui.add_space(8.0);
             card(ui, |ui| {
                 ui.label(title("Expert mode and privacy", 15.0));
-                ui.checkbox(&mut self.draft.expert, "Expert mode: unlock saved passwords, folder view history (shellbags), Deep Scan, Drive Wiper and decoy files");
+                ui.checkbox(&mut self.draft.expert, "Expert mode: unlock saved passwords, folder view history, Deep Scan, decoy files, and the Drive Wiper, Registry and Drivers pages");
                 ui.checkbox(&mut self.draft.secure_delete, "Overwrite deleted entries inside browser databases (slower, more private)");
                 ui.add_enabled(sys::portable_dir().is_none(), egui::Checkbox::new(&mut self.draft.shred_menu, "Add \"Shred with Scour\" to Explorer's right-click menu"));
             });
@@ -2357,10 +2405,16 @@ impl App {
                 });
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if !sys::REPO.is_empty() && button(ui, "Open GitHub issue", ACCENT, true).clicked() {
-                        let body: String = text.chars().take(5000).collect();
-                        sys::open_url(&format!("https://github.com/{}/issues/new?template=bug.yml&diagnostics={}", sys::REPO, sys::url_encode(&body)));
-                        close = true;
+                    // The full report goes into a file (a link can't carry a long crash report);
+                    // the user attaches it to the GitHub issue themselves.
+                    if !sys::REPO.is_empty() && button(ui, "Save and open GitHub", ACCENT, true).clicked() {
+                        let f = sys::logs_dir().join(format!("scour-report-{}.txt", sys::now()));
+                        if std::fs::write(&f, &text).is_ok() {
+                            let _ = sys::hidden("explorer.exe").arg(sys::logs_dir()).spawn();
+                            let note = format!("Please attach the file {} from the folder that just opened.", f.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()));
+                            sys::open_url(&format!("https://github.com/{}/issues/new?template=bug.yml&diagnostics={}", sys::REPO, sys::url_encode(&note)));
+                            close = true;
+                        }
                     }
                     if button(ui, "Copy", RAISED, true).clicked() {
                         ui.ctx().copy_text(text.clone());
@@ -2378,7 +2432,17 @@ impl App {
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(c) = &self.confirm else { return };
         let (head, body, action, danger): (String, String, &str, bool) = match c {
-            Confirm::Clean(_) => ("Delete junk files?".into(), "This permanently removes the selected files. Files in use and your exclusions are skipped.".into(), "Delete files", true),
+            Confirm::Clean(picked) => {
+                let mut t = Stats::default();
+                picked.iter().filter_map(|&i| self.results.get(i).cloned().flatten()).for_each(|s| t.add(&s));
+                let bin = picked.iter().any(|&i| self.targets.get(i).is_some_and(|t| t.recycle_bin));
+                (
+                    format!("Delete {} items ({})?", t.files, size(t.bytes)),
+                    format!("Files are removed exactly as Analyze listed them, permanently: they don't go to the Recycle Bin. Files that changed since Analyze, files in use and your exclusions are skipped. Browser data and privacy trails are cleaned as a whole category{}.", if bin { ", and the Recycle Bin is emptied" } else { "" }),
+                    "Delete",
+                    true,
+                )
+            }
             Confirm::Fix => ("Fix registry issues?".into(), "A backup of every changed key is saved first, and you can undo the fix afterwards.".into(), "Fix issues", false),
             Confirm::Uninstall(app) => {
                 let name = app.name.clone();
@@ -2389,12 +2453,14 @@ impl App {
             Confirm::DeletePoint(_) => ("Delete this restore point?".into(), "You won't be able to roll Windows back to it. This can't be undone.".into(), "Delete", true),
             Confirm::Wipe(i, hdd) => {
                 let l = self.drives.as_ref().and_then(|v| v.get(*i)).map_or(String::new(), |d| d.letter.clone());
-                let how = if *hdd { "Free space will be overwritten. Keep the PC on until it finishes; it can take hours." } else { "The drive will be asked to erase all freed blocks (TRIM). It takes a minute." };
+                let how = if *hdd { "Free space will be overwritten. Keep the PC on until it finishes; it can take hours." } else { "The drive will be asked to erase all freed blocks (TRIM, which tells an SSD to erase space it no longer uses). It takes a minute." };
                 (format!("Wipe free space on {l}:?"), format!("{how} Your current files stay."), "Wipe", true)
             }
             Confirm::Shred(p) => ("Shred permanently?".into(), format!("{}\n\nThe data is overwritten before it's deleted. This can't be undone. On SSDs, run Drive Wiper's TRIM afterwards for the best result.", sys::redact(&p.display().to_string())), "Shred", true),
             Confirm::DeleteDeep => ("Move these files to the Recycle Bin?".into(), "The ticked files go to the Recycle Bin, so you can restore them if needed.".into(), "Move", false),
             Confirm::Drivers => ("Install the selected drivers?".into(), "A restore point is created first. Windows will ask for administrator permission, and a restart may be needed.".into(), "Install", false),
+            Confirm::Privacy(c) => (format!("Change {} privacy settings?", c.len()), self.privacy_confirm_text(c), "Apply", false),
+            Confirm::NoPoint(_) => ("Go on without a restore point?".into(), "Windows didn't make a new restore point. Usually System Protection is off for drive C:, or one was already made in the last 24 hours. You can still undo Scour's changes from Scour, but Windows can't roll back to just before them.".into(), "Continue anyway", true),
         };
         let mut choice = None;
         egui::Modal::new(egui::Id::unique("scour-confirm"))
@@ -2595,20 +2661,31 @@ impl App {
                     .filter(|d| d.on)
                     .map(|d| d.id.clone())
                     .collect();
-                self.task(
-                    ctx,
-                    Some("Installing drivers"),
-                    move || updates::install_drivers(&ids),
-                    |a, r| {
-                        a.drivers = None;
-                        match r {
-                            Ok(m) => a.note(true, m),
-                            Err(e) => a.note(false, e),
-                        }
-                    },
-                );
+                self.install_drivers(ctx, ids, false);
             }
+            Confirm::Privacy(c) => self.privacy_apply(ctx, c, false),
+            Confirm::NoPoint(Retry::Privacy(c)) => self.privacy_apply(ctx, c, true),
+            Confirm::NoPoint(Retry::Drivers(ids)) => self.install_drivers(ctx, ids, true),
         }
+    }
+
+    fn install_drivers(&mut self, ctx: &egui::Context, ids: Vec<String>, force: bool) {
+        let again = ids.clone();
+        self.task(
+            ctx,
+            Some("Installing drivers"),
+            move || updates::install_drivers(&ids, force),
+            move |a, r| match r {
+                Ok(m) => {
+                    a.drivers = None;
+                    a.note(true, m);
+                }
+                Err(e) if e == elevated::NO_POINT => {
+                    a.confirm = Some(Confirm::NoPoint(Retry::Drivers(again)));
+                }
+                Err(e) => a.note(false, e),
+            },
+        );
     }
 
     fn open_report(&mut self) {
@@ -2620,7 +2697,7 @@ impl App {
         if let Some((_, crash)) = sys::last_crash() {
             t += &format!(
                 "\n--- Last crash ---\n{}\n",
-                crash.chars().take(3000).collect::<String>()
+                crash.chars().take(20_000).collect::<String>()
             );
         }
         self.report = Some(sys::redact(&t));
@@ -2652,10 +2729,11 @@ impl App {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
+                let advanced: &NavList = if self.st.expert { ADVANCED_PAGES } else { &[] };
                 for (heading, pages) in [
                     ("", MAIN_PAGES),
                     ("Tools", TOOL_PAGES),
-                    ("Advanced", ADVANCED_PAGES),
+                    ("Advanced", advanced),
                 ] {
                     let shown: Vec<_> = pages
                         .iter()
@@ -2787,6 +2865,16 @@ impl App {
 
     /// The whole window (also used by the layout tests).
     fn draw(&mut self, ui: &mut egui::Ui) {
+        let frame_start = std::time::Instant::now();
+        self.draw_inner(ui);
+        // Debug builds: report frames slow enough to feel like a freeze.
+        let ms = frame_start.elapsed().as_millis();
+        if cfg!(debug_assertions) && ms > 100 {
+            sys::log(&format!("slow frame: {ms} ms on {:?}", self.page));
+        }
+    }
+
+    fn draw_inner(&mut self, ui: &mut egui::Ui) {
         self.poll();
         let ctx = ui.ctx().clone();
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
@@ -2834,7 +2922,6 @@ impl App {
                     Page::Dashboard => self.dashboard(ui),
                     Page::Health => self.health(ui),
                     Page::Custom => self.custom(ui),
-                    Page::Optimizer => self.optimizer(ui),
                     Page::Software => self.software(ui),
                     Page::Uninstaller => self.uninstaller(ui),
                     Page::Startup => self.startup_page(ui),
@@ -2986,7 +3073,7 @@ mod tests {
             (Page::Restore, "Create restore point"),
             (Page::Settings, "Save"),
             (Page::Privacy, "Show sites with cookies"),
-            (Page::WinPrivacy, "Protect selected"),
+            (Page::WinPrivacy, "Use recommended"),
             (Page::DeepScan, "Open Settings"),
         ];
         for scale in [1.0, 1.25, 1.5, 1.75] {

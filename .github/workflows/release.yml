@@ -17,7 +17,15 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
+      # Same pinned toolchain and checks as CI, so the release is the build that was tested.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+          components: clippy, rustfmt
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --all-targets -- -D warnings
       - name: Test
         run: cargo test
       - name: Build
@@ -70,7 +78,23 @@ jobs:
           "Settings are kept in the Scour folder next to Scour.exe." | Out-File portable\portable.txt
           Copy-Item README.md, LICENSE, PRIVACY.md portable\
           Compress-Archive -Path portable\* -DestinationPath "dist\Scour-$v-portable.zip"
+          # Debug symbols: turn addresses in a user's crash file back into function names.
+          Copy-Item target\release\scour.pdb "dist\Scour-$v-symbols.pdb"
           $sums = Get-ChildItem dist -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }; $sums | Out-File -Encoding utf8 dist\SHA256SUMS.txt
+
+      - name: Smoke test the installer (install, run, uninstall)
+        shell: pwsh
+        run: |
+          $v = "${{ steps.v.outputs.version }}"
+          $dir = "$env:RUNNER_TEMP\ScourSmoke"
+          $p = Start-Process "dist\Scour-$v-setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          $r = Start-Process "$dir\Scour.exe" -ArgumentList "--list" -Wait -PassThru
+          if ($r.ExitCode -ne 0) { throw "Scour.exe --list exit code $($r.ExitCode)" }
+          $u = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "uninstaller exit code $($u.ExitCode)" }
+          Start-Sleep 3
+          if (Test-Path "$dir\Scour.exe") { throw "uninstall left Scour.exe behind" }
 
       - name: Build provenance (proves these files came from this repository's build)
         # GitHub only allows this on public repositories.
