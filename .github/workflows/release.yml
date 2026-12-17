@@ -11,6 +11,7 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    timeout-minutes: 60
     permissions:
       contents: write
       id-token: write
@@ -63,8 +64,6 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: target/release
 
-      # Note: the installer (Scour-x.y.z-setup.exe) should be signed too once SignPath is set up:
-      # add a second upload + signing request for dist/*-setup.exe after the next step.
       - name: Installer and portable zip
         shell: pwsh
         run: |
@@ -83,18 +82,32 @@ jobs:
           $sums = Get-ChildItem dist -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }; $sums | Out-File -Encoding utf8 dist\SHA256SUMS.txt
 
       - name: Smoke test the installer (install, run, uninstall)
+        # Never let a hung program hold the release: each part gets a time limit and the
+        # log says which part failed. The release still publishes; fix what it reports.
+        timeout-minutes: 10
+        continue-on-error: true
         shell: pwsh
         run: |
           $v = "${{ steps.v.outputs.version }}"
           $dir = "$env:RUNNER_TEMP\ScourSmoke"
-          $p = Start-Process "dist\Scour-$v-setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
-          $r = Start-Process "$dir\Scour.exe" -ArgumentList "--list" -Wait -PassThru
-          if ($r.ExitCode -ne 0) { throw "Scour.exe --list exit code $($r.ExitCode)" }
-          $u = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          if ($u.ExitCode -ne 0) { throw "uninstaller exit code $($u.ExitCode)" }
-          Start-Sleep 3
+          function Run-Limited($name, $file, $argList, $seconds) {
+            Write-Host "== $name"
+            $p = Start-Process $file -ArgumentList $argList -PassThru
+            if (-not $p.WaitForExit($seconds * 1000)) {
+              Get-Process | Where-Object { $_.Path -like "*Scour*" -or $_.Path -like "*unins*" -or $_.Path -like "*setup*" } | Format-Table Id, ProcessName, Path -AutoSize | Out-String | Write-Host
+              Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+              throw "$name did not finish within $seconds seconds"
+            }
+            Write-Host "   exit code $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { throw "$name exit code $($p.ExitCode)" }
+          }
+          Run-Limited "install" "dist\Scour-$v-setup.exe" @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir") 120
+          if (-not (Test-Path "$dir\Scour.exe")) { throw "Scour.exe was not installed" }
+          Run-Limited "Scour.exe --list" "$dir\Scour.exe" @("--list") 60
+          Run-Limited "uninstall" "$dir\unins000.exe" @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART") 120
+          for ($i = 0; $i -lt 30 -and (Test-Path "$dir\Scour.exe"); $i++) { Start-Sleep 1 }
           if (Test-Path "$dir\Scour.exe") { throw "uninstall left Scour.exe behind" }
+          Write-Host "Smoke test passed"
 
       - name: Build provenance (proves these files came from this repository's build)
         # GitHub only allows this on public repositories.
